@@ -7,21 +7,30 @@ import type { Sounds } from '../src/sound';
 import { clamp } from '../src/vec';
 
 const silent = new Proxy({}, { get: () => () => {} }) as Sounds;
-const newGame = () => new Game(silent, () => {});
+/** A game with `beaten` levels already finished (all of them by default). */
+const newGame = (beaten = LEVELS.length) => new Game(silent, () => {}, { load: () => beaten, save: () => {} });
 const idle: Controls = { pitch: 0, roll: 0, throttle: 0, brake: false };
 
-/** A simple pilot: aim for the next opening (or the block's top), then the ring. */
+/** A simple pilot: aim for the next opening (or over the block), then slow down and land. */
 function autopilot(game: Game): Controls {
   const level = LEVELS[game.levelIndex!], p = game.plane, [x, y, z] = p.pos;
   const row = level.rows.find((r) => r.z + 45 > z);
   const nextGap = level.rows.find((r) => r.z + 45 > z && 'gap' in r);
-  const tx = !row ? level.goal[0] : 'gap' in row ? row.gap : nextGap && 'gap' in nextGap ? nextGap.gap : 0;
-  const ty = !row ? level.goal[1] : 'over' in row ? row.over + 40 : 80;
-  const tz = !row ? level.goal[2] : row.z - 40;
+  const tx = !row ? level.runway.x : 'gap' in row ? row.gap : nextGap && 'gap' in nextGap ? nextGap.gap : 0;
+  const tz = !row ? level.runway.z : row.z - 40;
   const heading = Math.atan2(tx - x, Math.max(tz - z, 120));
   const roll = clamp((heading - p.yaw) * 2.5, -0.9, 0.9);
-  const pitch = clamp((ty - y) / 150, -0.35, 0.35);
-  return { pitch: clamp((pitch - p.pitch) * 6, -1, 1), roll: clamp((roll - p.roll) * 4, -1, 1), throttle: 0, brake: false };
+  let pitch = clamp(((row && 'over' in row ? row.over + 40 : 80) - y) / 150, -0.35, 0.35);
+  let throttle = 0, brake = false;
+  if (!row) { // on approach: gear down, idle, brake, and follow a glide path to the runway
+    if (!p.gearDown) game.toggleGear();
+    throttle = -1;
+    brake = p.speed > p.spec.landSpeed * 0.85;
+    const height = y - p.spec.groundClearance;
+    const sink = height < 20 ? 3 : clamp((height * p.speed) / Math.max(level.runway.z + 150 - z, 100), 3, 12);
+    pitch = Math.asin(-sink / p.speed);
+  }
+  return { pitch: clamp((pitch - p.pitch) * 6, -1, 1), roll: clamp((roll - p.roll) * 4, -1, 1), throttle, brake };
 }
 
 function play(game: Game, pilot: (g: Game) => Controls, seconds = 120): void {
@@ -30,11 +39,11 @@ function play(game: Game, pilot: (g: Game) => Controls, seconds = 120): void {
 
 describe('city run', () => {
   LEVELS.forEach((level, i) => {
-    it(`level ${i + 1} (${level.name}) can be flown to its destination`, () => {
+    it(`level ${i + 1} (${level.name}) can be flown and landed`, () => {
       const game = newGame();
       game.startLevel(i);
       play(game, autopilot);
-      expect(game.status?.text, `stopped at ${game.plane.pos.map(Math.round)}`).toMatch(/Reached|complete/);
+      expect(game.status?.text, `stopped at ${game.plane.pos.map(Math.round)}`).toMatch(/Landed|complete/);
       expect(game.plane.wingLost).toBeNull();
     });
   });
@@ -59,17 +68,59 @@ describe('city run', () => {
     expect(game.plane.pos).toEqual(LEVELS[0].start);
   });
 
-  it('Enter only advances a finished level, and L returns to free flight', () => {
-    const game = newGame();
+  it('unlocks a level only by landing the one before it', () => {
+    let saved = 0;
+    const game = new Game(silent, () => {}, { load: () => 0, save: (n) => { saved = n; } });
     game.toggleCityRun();
     game.nextLevel();
+    game.cycleLevel();
+    game.startLevel(1);
     expect(game.levelIndex).toBe(0);
     play(game, autopilot);
+    expect(saved).toBe(1);
     game.nextLevel();
     expect(game.levelIndex).toBe(1);
+    game.cycleLevel(); // level 3 is still locked: back to level 1
+    expect(game.levelIndex).toBe(0);
+    game.cycleLevel();
+    expect(game.levelIndex).toBe(1);
+  });
+
+  it('resumes at the first unbeaten level, and L returns to free flight', () => {
+    const game = newGame(2);
+    game.toggleCityRun();
+    expect(game.levelIndex).toBe(2);
     game.toggleCityRun();
     expect(game.levelIndex).toBeNull();
     expect(game.levelState).toBeNull();
+  });
+
+  it('does not count a touchdown off the runway, or a bad one', () => {
+    const touchDown = (x: number, gear: number) => {
+      const game = newGame();
+      game.startLevel(0);
+      const p = game.plane;
+      p.pos = [x, p.spec.groundClearance + 0.01, LEVELS[0].runway.z + 100];
+      p.speed = 45;
+      p.pitch = -0.03;
+      p.gear = gear;
+      p.gearDown = gear > 0;
+      game.update(1 / 60, idle);
+      return game.status?.text;
+    };
+    expect(touchDown(0, 1)).toContain('Landed');
+    expect(touchDown(100, 1)).toBe('Missed the runway!');
+    expect(touchDown(0, 0)).toContain('landing gear');
+  });
+
+  it('coaches the first level only, in step with the flight', () => {
+    const game = newGame();
+    game.startLevel(0);
+    expect(game.levelState!.tip).toContain('A or D');
+    game.plane.pos = [0, 80, LEVELS[0].runway.z - 300];
+    expect(game.levelState!.tip).toContain('Press G');
+    game.startLevel(1);
+    expect(game.levelState!.tip).toBeNull();
   });
 
   it('keeps the chosen aircraft', () => {

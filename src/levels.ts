@@ -1,5 +1,5 @@
 /**
- * City Run: walled-in city levels. Dodge the towers and fly through the ring at the destination.
+ * City Run: walled-in city levels. Dodge the towers and land on the runway at the destination.
  *
  * A level is a corridor running north (+z) from the start, with side walls and a ceiling you may
  * not cross. Rows of buildings block it: a `gap` row has one opening to fly through, and an `over`
@@ -23,9 +23,17 @@ export interface Level {
   ceiling: number;
   start: Vec3;
   rows: readonly Row[];
-  /** Centre of the destination ring (it faces the start). */
-  goal: Vec3;
-  goalRadius: number;
+  /** The destination runway: centre line x, and z of the end you approach. */
+  runway: { x: number; z: number };
+}
+
+export const STRIP_LENGTH = 700;
+export const STRIP_HALF_WIDTH = 35;
+
+/** Whether a touchdown at (x, z) is on the level's runway. */
+export function onStrip(level: Level, x: number, z: number): boolean {
+  const r = level.runway;
+  return Math.abs(x - r.x) <= STRIP_HALF_WIDTH && z >= r.z && z <= r.z + STRIP_LENGTH;
 }
 
 const START: Vec3 = [0, 80, 0];
@@ -33,34 +41,35 @@ const START: Vec3 = [0, 80, 0];
 export const LEVELS: readonly Level[] = [
   {
     name: 'First Flight', destination: 'Old Town Square', halfWidth: 200, ceiling: 220, start: START,
-    rows: [{ z: 500, gap: 0, width: 180 }, { z: 950, gap: 60, width: 170 },
-      { z: 1400, gap: -40, width: 170 }, { z: 1850, gap: 30, width: 160 }],
-    goal: [0, 80, 2300], goalRadius: 40,
+    // starts late, to leave time for the tutorial
+    rows: [{ z: 900, gap: 0, width: 180 }, { z: 1350, gap: 60, width: 170 },
+      { z: 1800, gap: -40, width: 170 }, { z: 2250, gap: 30, width: 160 }],
+    runway: { x: 0, z: 3100 },
   },
   {
     name: 'Zig Zag', destination: 'Harbour Exchange', halfWidth: 220, ceiling: 220, start: START,
     rows: [{ z: 500, gap: -60, width: 150 }, { z: 920, gap: 70, width: 140 }, { z: 1340, gap: -80, width: 140 },
       { z: 1760, gap: 60, width: 130 }, { z: 2180, gap: -50, width: 130 }],
-    goal: [40, 90, 2620], goalRadius: 36,
+    runway: { x: 40, z: 3000 },
   },
   {
     name: 'Up and Over', destination: 'Sky Garden', halfWidth: 200, ceiling: 240, start: START,
     rows: [{ z: 500, gap: 50, width: 140 }, { z: 950, over: 110 }, { z: 1450, gap: -60, width: 130 },
       { z: 1900, over: 140 }, { z: 2400, gap: 40, width: 130 }],
-    goal: [-30, 150, 2850], goalRadius: 34,
+    runway: { x: -30, z: 3300 },
   },
   {
     name: 'Financial District', destination: 'Central Bank Plaza', halfWidth: 240, ceiling: 220, start: START,
     rows: [{ z: 500, gap: 90, width: 120 }, { z: 930, gap: -70, width: 115 }, { z: 1360, gap: 60, width: 115 },
       { z: 1790, gap: -100, width: 110 }, { z: 2220, gap: 30, width: 110 }, { z: 2650, gap: -60, width: 110 }],
-    goal: [50, 70, 3100], goalRadius: 30,
+    runway: { x: 50, z: 3500 },
   },
   {
     name: 'The Gauntlet', destination: 'Airport Gate', halfWidth: 220, ceiling: 230, start: START,
     rows: [{ z: 500, gap: -70, width: 110 }, { z: 920, gap: 50, width: 105 }, { z: 1360, over: 120 },
       { z: 1850, gap: -40, width: 100 }, { z: 2260, gap: 80, width: 100 }, { z: 2670, gap: -50, width: 95 },
       { z: 3120, over: 130 }, { z: 3600, gap: 20, width: 95 }],
-    goal: [-40, 80, 4050], goalRadius: 28,
+    runway: { x: -40, z: 4450 },
   },
 ];
 
@@ -96,13 +105,19 @@ function rowBuildings(level: Level, row: Row, rng: Rng): Obj[] {
 /** Painted lines: the flight zone's edges and the centre of the avenue. */
 function streetPolys(level: Level): Poly[] {
   const out: Poly[] = [];
-  const end = level.goal[2] + 200;
-  const strip = (x: number, half: number, z0: number, z1: number, color: RGB) => out.push({
-    verts: [[x - half, 0.1, z0], [x + half, 0.1, z0], [x + half, 0.1, z1], [x - half, 0.1, z1]], color, normal: null,
+  const { x: rx, z: rz } = level.runway, far = rz + STRIP_LENGTH, w = STRIP_HALF_WIDTH;
+  const end = far + 200;
+  const strip = (x: number, half: number, z0: number, z1: number, color: RGB, y = 0.1) => out.push({
+    verts: [[x - half, y, z0], [x + half, y, z0], [x + half, y, z1], [x - half, y, z1]], color, normal: null,
   });
   strip(-level.halfWidth, 3, -200, end, [255, 120, 60]);
   strip(level.halfWidth, 3, -200, end, [255, 120, 60]);
   for (let z = -160; z < end; z += 60) strip(0, 1.5, z, z + 30, [235, 215, 120]);
+  // The destination runway: dark asphalt, green edges, threshold bars and a centre line.
+  strip(rx, w, rz, far, [52, 54, 60], 0.15);
+  for (const x of [rx - w, rx + w]) strip(x, 2, rz, far, [77, 255, 160], 0.2);
+  for (let x = rx - w + 8; x <= rx + w - 8; x += 9) strip(x, 2.5, rz + 8, rz + 40, [240, 240, 235], 0.2);
+  for (let z = rz + 70; z < far - 40; z += 60) strip(rx, 1.2, z, z + 30, [240, 240, 235], 0.2);
   return out;
 }
 

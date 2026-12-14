@@ -67,12 +67,15 @@ Land, water and shores are generated from a seeded height field, so a map is the
 
 ## City Run
 
-Press `L` to fly through a walled-in city to a destination ring. Find the gap in each row of towers,
-climb over the low blocks, and stay between the orange walls and under the ceiling. Hitting the
-ground or a building, leaving the zone or flying past the ring fails the level (`R` retries).
-`N` skips to the next level. There are five: First Flight, Zig Zag, Up and Over, Financial District
-and The Gauntlet. The Skylark trainer and the Barnstormer are the easiest to fly here.
-Levels are defined in `src/levels.ts`.
+Press `L` to fly through a walled-in city and land at your destination. Find the gap in each row of
+towers, climb over the low blocks, and stay between the orange walls and under the ceiling. Past the
+last towers, lower the gear (`G`), slow down and make a safe landing on the green-edged runway.
+Crashing, touching down off the runway, leaving the zone or overshooting fails the level (`R` retries).
+
+There are five levels: First Flight (with an on-screen tutorial), Zig Zag, Up and Over, Financial
+District and The Gauntlet. Each one unlocks when you land the one before it; `N` cycles through the
+unlocked ones, and your progress is saved in the browser. The Skylark trainer and the Barnstormer are
+the easiest to fly here. Levels are defined in `src/levels.ts`.
 
 ## How to fly
 
@@ -103,7 +106,8 @@ src/aircraft.ts      the four aircraft: handling, models, engine and wing data
 src/meshes.ts        low-poly shape builders and the four aircraft models
 src/maps.ts          the five maps and the land/water height field
 src/levels.ts        City Run level layouts and the city world
-src/cityview.ts      building window textures, destination ring, flight-zone walls
+src/cityview.ts      building window textures, runway beacons, flight-zone walls
+src/tutorial.ts      coaching for the first City Run level
 src/world.ts         runway, mountains, buildings, trees; collision queries
 src/explosion.ts     crash simulation: particles, wreckage pieces, scorch, ripples
 src/camera.ts        chase and cockpit camera (game coordinates)

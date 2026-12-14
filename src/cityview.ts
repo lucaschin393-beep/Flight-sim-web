@@ -1,6 +1,6 @@
-/** three.js extras for buildings and City Run: window textures, the destination ring, zone walls. */
+/** three.js extras for buildings and City Run: window textures, the runway beacons, zone walls. */
 import * as THREE from 'three';
-import { CityWorld } from './levels';
+import { CityWorld, STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
 import { Rng } from './rng';
 import { BUILDING_COLORS } from './world';
 import type { Facade, World } from './world';
@@ -87,10 +87,10 @@ export function facadeGeometries(list: readonly Facade[]): [number, THREE.Buffer
   });
 }
 
-/** The destination ring, its light beam and the see-through walls of the flight zone. */
+/** Light beams marking the destination runway, and the see-through walls of the flight zone. */
 export class LevelMarkers {
   private readonly root = new THREE.Group();
-  private ring: THREE.Mesh | null = null;
+  private beams: THREE.Mesh[] = [];
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
@@ -102,20 +102,23 @@ export class LevelMarkers {
       (o.material as THREE.Material).dispose();
     }
     this.root.clear();
-    this.ring = null;
+    this.beams = [];
     if (!(world instanceof CityWorld)) return;
-    const { goal: [gx, gy, gz], goalRadius, halfWidth, ceiling } = world.level;
+    const { runway, halfWidth, ceiling } = world.level;
     const add = (geo: THREE.BufferGeometry, color: number, opacity: number) => {
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
         color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide, fog: false }));
       this.root.add(mesh);
       return mesh;
     };
-    this.ring = add(new THREE.TorusGeometry(goalRadius, 3, 12, 48), 0x4dffa0, 1);
-    this.ring.position.set(gx, gy, -gz);
-    add(new THREE.CylinderGeometry(4, 4, 900, 12, 1, true), 0x4dffa0, 0.3).position.set(gx, gy + goalRadius + 450, -gz);
+    // A beacon at each corner of the threshold, clear of the runway itself.
+    this.beams = [-1, 1].map((side) => {
+      const beam = add(new THREE.CylinderGeometry(3, 3, 600, 12, 1, true), 0x4dffa0, 0.35);
+      beam.position.set(runway.x + side * (STRIP_HALF_WIDTH + 10), 300, -runway.z);
+      return beam;
+    });
     // Walls: a faint pane with bright rails every 55 m up to the ceiling.
-    const length = gz + 400;
+    const length = runway.z + STRIP_LENGTH + 400;
     for (const x of [-halfWidth, halfWidth]) {
       const pane = add(new THREE.PlaneGeometry(length, ceiling), 0xff7a3c, 0.1);
       pane.rotation.y = Math.PI / 2;
@@ -127,6 +130,6 @@ export class LevelMarkers {
   }
 
   animate(time: number): void {
-    this.ring?.scale.setScalar(1 + 0.04 * Math.sin(time * 4));
+    for (const beam of this.beams) beam.scale.x = beam.scale.z = 1 + 0.3 * Math.sin(time * 4);
   }
 }

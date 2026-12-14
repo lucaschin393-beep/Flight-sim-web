@@ -15,7 +15,22 @@ const scene = new SceneView(viewCanvas);
 const hudCtx = hudCanvas.getContext('2d')!;
 const hud = new Hud(hudCtx);
 const sounds = new Sounds();
-const game = new Game(sounds, (text, seconds) => hud.notify(text, seconds));
+// Which levels are unlocked survives a reload. Storage can be unavailable (private windows).
+const PROGRESS_KEY = 'cityRunBeaten';
+const game = new Game(sounds, (text, seconds) => hud.notify(text, seconds), {
+  load: () => {
+    try {
+      return Number(localStorage.getItem(PROGRESS_KEY));
+    } catch {
+      return 0;
+    }
+  },
+  save: (beaten) => {
+    try {
+      localStorage.setItem(PROGRESS_KEY, String(beaten));
+    } catch { /* progress just lasts until the page is closed */ }
+  },
+});
 
 function resize(): void {
   const w = window.innerWidth, h = window.innerHeight;
@@ -63,7 +78,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyR') game.restart();
   else if (e.code === 'KeyN') {
     if (game.levelIndex === null) game.switchMap(game.mapIndex + 1);
-    else game.startLevel(game.levelIndex + 1);
+    else game.cycleLevel();
   } else if (e.code === 'KeyL') game.toggleCityRun();
   else if (e.code === 'Enter') game.nextLevel();
   else if (e.code === 'KeyM') hud.notify(sounds.toggleMute() ? 'Sound off' : 'Sound on');

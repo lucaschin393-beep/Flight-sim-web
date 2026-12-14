@@ -4,7 +4,7 @@ import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
 import * as cfg from './config';
 import { Explosion, LINGER, Piece, SMOULDER } from './explosion';
 import type { LevelState, Status } from './hud';
-import { CityWorld, LEVELS } from './levels';
+import { CityWorld, LEVELS, STRIP_LENGTH, onStrip } from './levels';
 import { MAPS } from './maps';
 import { Plane } from './plane';
 import { Rng } from './rng';
@@ -12,6 +12,13 @@ import type { Sounds } from './sound';
 import { clamp } from './vec';
 import type { Vec3 } from './vec';
 import { World } from './world';
+import { tutorialTip } from './tutorial';
+
+/** Where the number of City Run levels beaten is kept between visits. */
+export interface Progress {
+  load(): number;
+  save(beaten: number): void;
+}
 
 export interface Controls {
   pitch: number; // +1 nose up
@@ -47,11 +54,16 @@ export class Game {
   levelIndex: number | null = null;
   private levelTime = 0;
   private levelDone = false;
-  private nextUnbeaten = 0;
+  /** How many levels have been finished; the next one is the furthest you can play. */
+  private beaten: number;
+  private practised = { roll: false, pitch: false };
   private crashInWater = false;
   private landedAt: { pos: Vec3; yaw: number } | null = null;
 
-  constructor(private readonly sounds: Sounds, private readonly notify: (text: string, seconds?: number) => void) {}
+  constructor(private readonly sounds: Sounds, private readonly notify: (text: string, seconds?: number) => void,
+    private readonly progress: Progress = { load: () => 0, save: () => {} }) {
+    this.beaten = clamp(Math.trunc(progress.load()) || 0, 0, LEVELS.length);
+  }
 
   get view() {
     return VIEWS[this.viewIndex];
@@ -73,23 +85,43 @@ export class Game {
   }
 
   // -- City Run -----------------------------------------------------------
+  isUnlocked(index: number): boolean {
+    return index >= 0 && index < LEVELS.length && index <= this.beaten;
+  }
+
+  /** Play a level. Does nothing if it is still locked. */
   startLevel(index: number): void {
-    this.levelIndex = ((index % LEVELS.length) + LEVELS.length) % LEVELS.length;
+    if (!this.isUnlocked(index)) return;
+    this.levelIndex = index;
+    this.practised = { roll: false, pitch: false };
     this.world = new CityWorld(LEVELS[this.levelIndex]);
     this.landedAt = null;
     this.restart();
-    this.notify(`Level ${this.levelIndex + 1}: fly to ${LEVELS[this.levelIndex].destination}`, 4);
+    this.notify(`Level ${this.levelIndex + 1}: land at ${LEVELS[this.levelIndex].destination}`, 4);
   }
 
   /** Enter City Run at the first level not yet beaten, or go back to free flight. */
   toggleCityRun(): void {
-    if (this.levelIndex === null) this.startLevel(this.nextUnbeaten);
+    if (this.levelIndex === null) this.startLevel(this.beaten < LEVELS.length ? this.beaten : 0);
     else this.switchMap(this.mapIndex);
+  }
+
+  /** N in City Run: cycle through the levels you have unlocked. */
+  cycleLevel(): void {
+    if (this.levelIndex === null) return;
+    const next = this.levelIndex + 1;
+    if (this.isUnlocked(next)) {
+      this.startLevel(next);
+      return;
+    }
+    if (this.levelIndex > 0) this.startLevel(0);
+    if (next < LEVELS.length) this.notify(`Level ${next + 1} is locked - land level ${next} first`);
   }
 
   /** Enter after finishing a level: on to the next one. */
   nextLevel(): void {
-    if (this.levelIndex !== null && this.levelDone) this.startLevel(this.levelIndex + 1);
+    if (this.levelIndex === null || !this.levelDone) return;
+    this.startLevel((this.levelIndex + 1) % LEVELS.length);
   }
 
   get levelState(): LevelState | null {
@@ -97,33 +129,50 @@ export class Game {
     const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
     return {
       number: this.levelIndex + 1, count: LEVELS.length, name: level.name, destination: level.destination,
-      time: this.levelTime, distance: level.goal[2] - z, offset: level.goal[0] - x, climb: level.goal[1] - y,
+      time: this.levelTime, distance: level.runway.z - z, offset: level.runway.x - x,
+      approach: z > level.rows[level.rows.length - 1].z + 40,
+      tip: this.levelIndex === 0 ? tutorialTip(level, this.plane, this.practised) : null,
       edge: level.halfWidth - Math.abs(x), headroom: level.ceiling - y,
     };
   }
 
-  /** Did this frame's movement finish or fail the level? */
-  private checkLevel(prev: Vec3): void {
+  /** The wheels (or belly) reached the ground during a level: only a good landing on the runway wins. */
+  private levelTouchdown(): void {
+    const level = LEVELS[this.levelIndex!], plane = this.plane, [x, , z] = plane.pos;
+    const hint = 'Press R to try again';
+    const landing = landingStatus(plane);
+    if (landing.text.startsWith('CRASHED')) {
+      const why = !plane.gearLockedDown ? 'Lower the gear with G'
+        : plane.speed >= plane.spec.landSpeed ? 'Too fast'
+          : plane.verticalSpeed <= -cfg.LAND_MAX_SINK ? 'Came down too hard' : 'Wings and nose were not level';
+      this.status = { ...landing, hint: `${why}  -  ${hint}` };
+      return;
+    }
+    plane.pos = [x, plane.spec.groundClearance, z];
+    this.sounds.touchdown(-plane.verticalSpeed);
+    if (!onStrip(level, x, z)) {
+      this.status = { text: 'Missed the runway!', color: RED, hint };
+      return;
+    }
+    const last = this.levelIndex === LEVELS.length - 1;
+    this.levelDone = true;
+    this.beaten = Math.max(this.beaten, this.levelIndex! + 1);
+    this.progress.save(this.beaten);
+    this.status = {
+      text: last ? 'All levels complete!' : `Landed at ${level.destination}!`, color: GREEN,
+      hint: `${this.levelTime.toFixed(1)} s  -  ${last ? 'R to replay, N for level 1' : 'Enter for the next level, R to replay'}`,
+    };
+  }
+
+  /** Has the plane left the level while still flying? */
+  private checkBounds(): void {
     if (this.levelIndex === null) return;
-    const level = LEVELS[this.levelIndex], pos = this.plane.pos;
-    const [gx, gy, gz] = level.goal;
-    const retry = 'Press R to try again';
-    if (prev[2] < gz && pos[2] >= gz) {
-      const t = (gz - prev[2]) / (pos[2] - prev[2]);
-      const miss = Math.hypot(prev[0] + (pos[0] - prev[0]) * t - gx, prev[1] + (pos[1] - prev[1]) * t - gy);
-      if (miss <= level.goalRadius) {
-        const last = this.levelIndex === LEVELS.length - 1;
-        this.levelDone = true;
-        this.nextUnbeaten = (this.levelIndex + 1) % LEVELS.length;
-        this.status = {
-          text: last ? 'All levels complete!' : `Reached ${level.destination}!`, color: GREEN,
-          hint: `${this.levelTime.toFixed(1)} s  -  Enter for ${last ? 'level 1' : 'the next level'}, R to replay`,
-        };
-      } else {
-        this.status = { text: 'Missed the destination!', color: RED, hint: retry };
-      }
-    } else if (Math.abs(pos[0]) > level.halfWidth || pos[1] > level.ceiling || pos[2] < level.start[2] - 200) {
-      this.status = { text: 'Out of the flight zone!', color: RED, hint: retry };
+    const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
+    const hint = 'Press R to try again';
+    if (z > level.runway.z + STRIP_LENGTH) {
+      this.status = { text: 'Overshot the runway!', color: RED, hint };
+    } else if (Math.abs(x) > level.halfWidth || y > level.ceiling || z < level.start[2] - 200) {
+      this.status = { text: 'Out of the flight zone!', color: RED, hint };
     }
   }
 
@@ -176,7 +225,11 @@ export class Game {
     if (this.status === null && !this.paused) {
       const prevPos = plane.pos;
       plane.update(dt, input.pitch, input.roll, input.throttle, input.brake);
-      if (this.levelIndex !== null) this.levelTime += dt;
+      if (this.levelIndex !== null) {
+        this.levelTime += dt;
+        this.practised.roll ||= Math.abs(plane.roll) > 0.25;
+        this.practised.pitch ||= Math.abs(plane.pitch) > 0.08;
+      }
 
       const hits = world.hitIndices(plane, prevPos);
       let outcome = hits.size ? plane.collisionResult(hits) : null;
@@ -197,7 +250,7 @@ export class Game {
         this.status = { text: 'CRASHED - hit the water!', color: RED };
         this.crashInWater = true;
       } else if (this.levelIndex !== null && touching) {
-        this.status = { text: 'CRASHED!', color: RED };
+        this.levelTouchdown();
       } else if (!plane.onGround && plane.altitude <= plane.spec.groundClearance) {
         this.status = landingStatus(plane);
         if (!this.status.text.startsWith('CRASHED')) {
@@ -206,7 +259,7 @@ export class Game {
           sounds.touchdown(-plane.verticalSpeed);
         }
       }
-      if (this.status === null) this.checkLevel(prevPos);
+      if (this.status === null) this.checkBounds();
     }
 
     if (this.explosion === null && this.status && this.status.text.startsWith('CRASHED')) {

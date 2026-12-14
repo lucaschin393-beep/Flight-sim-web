@@ -17,7 +17,7 @@ const HELP = [
   'B (hold)   air brake - slows you down',
   'C or 1-4   change aircraft',
   'N or F1-F5   change map',
-  'L   City Run levels on / off (N skips a level)',
+  'L   City Run levels on / off (N: unlocked levels)',
   'Space or Esc   pause / resume',
   'P   change view      R   restart',
   'M   mute sound       H   hide help',
@@ -39,9 +39,10 @@ export interface LevelState {
   name: string;
   destination: string;
   time: number;
-  distance: number; // metres north to the ring
-  offset: number; // metres the ring is to the right (negative = left)
-  climb: number; // metres the ring is above (negative = below)
+  distance: number; // metres north to the runway
+  offset: number; // metres the runway is to the right (negative = left)
+  approach: boolean; // past the last row of towers
+  tip: string | null; // tutorial coaching
   edge: number; // metres to the nearest side wall
   headroom: number; // metres to the ceiling
 }
@@ -159,11 +160,10 @@ export class Hud {
       this.text(`ON GROUND  Shift = throttle, A/D steer, B brakes; pull back (S) above ${int(plane.spec.rotateSpeed * 3.6)} km/h`,
         Math.floor(w / 2), h - 100, 'font', WARN, 'midtop');
     }
-    if (s.level) {
-      // no landing in a City Run
-    } else if (plane.gearDown && !plane.onGround) {
+    if (plane.gearDown && !plane.onGround) {
       this.landingPanel(plane);
-    } else if (!plane.onGround && plane.altitude < 150 && plane.speed < plane.spec.landSpeed * 1.8) {
+    } else if (!plane.onGround && (s.level ? s.level.approach
+      : plane.altitude < 150 && plane.speed < plane.spec.landSpeed * 1.8)) {
       this.text('LANDING GEAR UP - press G', 16, h - 168, 'font', WARN);
     }
 
@@ -192,12 +192,24 @@ export class Hud {
     this.text(`Level ${l.number}/${l.count}: ${l.name}  (L to leave)`, x, 60, 'font', INK, 'topright');
     this.text(`Destination: ${l.destination}`, x, 84, 'font', GOOD, 'topright');
     const side = Math.abs(l.offset) < 15 ? 'ahead' : `${int(Math.abs(l.offset))} m ${l.offset > 0 ? 'right' : 'left'}`;
-    const climb = Math.abs(l.climb) < 15 ? 'level' : `${int(Math.abs(l.climb))} m ${l.climb > 0 ? 'up' : 'down'}`;
-    this.text(`${int(Math.max(l.distance, 0))} m to go  |  ${side}, ${climb}`, x, 108, 'small', INK, 'topright');
+    const to = l.distance > 0 ? `${int(l.distance)} m to the runway` : 'Over the runway';
+    this.text(`${to}  |  ${side}`, x, 108, 'small', INK, 'topright');
     this.text(`Time ${l.time.toFixed(1)} s`, x, 130, 'small', INK, 'topright');
     if (!flying) return;
+    if (l.tip) this.tipBox(l.tip);
     if (l.edge < 60) this.text('EDGE OF FLIGHT ZONE - turn back!', mid, 190, 'font', BAD, 'midtop');
     if (l.headroom < 35) this.text('TOO HIGH - nose down!', mid, 214, 'font', BAD, 'midtop');
+  }
+
+  /** The tutorial's current instruction, boxed near the bottom of the screen. */
+  private tipBox(tip: string): void {
+    const c = this.ctx, mid = Math.floor(this.w / 2), y = this.h - 190;
+    c.font = 'bold 18px system-ui, -apple-system, "Segoe UI", sans-serif';
+    const half = c.measureText(tip).width / 2 + 16;
+    c.fillStyle = 'rgba(10,16,28,0.75)';
+    c.fillRect(mid - half, y - 30, half * 2, 62);
+    this.text('TUTORIAL', mid, y - 22, 'small', GOOD, 'midtop');
+    this.text(tip, mid, y, 'font', INK, 'midtop');
   }
 
   private gearIndicator(plane: Plane): void {
