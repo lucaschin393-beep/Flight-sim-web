@@ -17,6 +17,7 @@ const hud = new Hud(hudCtx);
 const sounds = new Sounds();
 // Which levels are unlocked survives a reload. Storage can be unavailable (private windows).
 const PROGRESS_KEY = 'cityRunBeaten';
+const TUTORIAL_KEY = 'tutorialSeen';
 const game = new Game(sounds, (text, seconds) => hud.notify(text, seconds), {
   load: () => {
     try {
@@ -30,7 +31,19 @@ const game = new Game(sounds, (text, seconds) => hud.notify(text, seconds), {
       localStorage.setItem(PROGRESS_KEY, String(beaten));
     } catch { /* progress just lasts until the page is closed */ }
   },
+  tutorialSeen: () => {
+    try {
+      localStorage.setItem(TUTORIAL_KEY, '1');
+    } catch { /* it will be offered again next visit */ }
+  },
 });
+
+// First visit: start with the tutorial.
+let seenTutorial = false;
+try {
+  seenTutorial = localStorage.getItem(TUTORIAL_KEY) === '1';
+} catch { /* treat as a first visit */ }
+if (!seenTutorial) game.startTutorial();
 
 function resize(): void {
   const w = window.innerWidth, h = window.innerHeight;
@@ -81,6 +94,7 @@ window.addEventListener('keydown', (e) => {
     else game.cycleLevel();
   } else if (e.code === 'KeyL') game.toggleCityRun();
   else if (e.code === 'Enter') game.nextLevel();
+  else if (e.code === 'KeyT') game.toggleTutorial();
   else if (e.code === 'KeyM') hud.notify(sounds.toggleMute() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') game.toggleGear();
   else if (e.code === 'KeyC') game.selectAircraft('next');
@@ -131,6 +145,7 @@ function frame(now: number): void {
     firstPerson: game.firstPerson,
     flash: game.explosion ? game.explosion.flash : 0,
     level: game.levelState,
+    tutorial: game.tutorialState,
   });
   requestAnimationFrame(frame);
 }

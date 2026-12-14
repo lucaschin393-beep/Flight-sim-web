@@ -21,6 +21,7 @@ const HELP = [
   'Space or Esc   pause / resume',
   'P   change view      R   restart',
   'M   mute sound       H   hide help',
+  'T   skip / replay the tutorial',
 ];
 
 type Anchor = 'topleft' | 'topright' | 'midtop';
@@ -57,6 +58,7 @@ export interface HudState {
   firstPerson: boolean;
   flash: number; // 0..1 white-out after an explosion
   level: LevelState | null;
+  tutorial: { step: number; count: number; tip: string } | null;
 }
 
 const rgb = (c: RGB): string => `rgb(${c[0]},${c[1]},${c[2]})`;
@@ -179,6 +181,11 @@ export class Hud {
       this.text(again, Math.floor(w / 2), Math.floor(h / 2) + 20, 'font', INK, 'midtop');
     }
 
+    if (s.tutorial) {
+      const t = s.tutorial;
+      this.tipBox(`TUTORIAL ${t.step}/${t.count}  -  press T to skip`, t.tip);
+    }
+
     if (s.paused) {
       c.fillStyle = `rgba(10,16,28,${120 / 255})`;
       c.fillRect(0, 0, w, h);
@@ -196,19 +203,19 @@ export class Hud {
     this.text(`${to}  |  ${side}`, x, 108, 'small', INK, 'topright');
     this.text(`Time ${l.time.toFixed(1)} s`, x, 130, 'small', INK, 'topright');
     if (!flying) return;
-    if (l.tip) this.tipBox(l.tip);
+    if (l.tip) this.tipBox('TUTORIAL', l.tip);
     if (l.edge < 60) this.text('EDGE OF FLIGHT ZONE - turn back!', mid, 190, 'font', BAD, 'midtop');
     if (l.headroom < 35) this.text('TOO HIGH - nose down!', mid, 214, 'font', BAD, 'midtop');
   }
 
   /** The tutorial's current instruction, boxed near the bottom of the screen. */
-  private tipBox(tip: string): void {
+  private tipBox(title: string, tip: string): void {
     const c = this.ctx, mid = Math.floor(this.w / 2), y = this.h - 190;
     c.font = 'bold 18px system-ui, -apple-system, "Segoe UI", sans-serif';
     const half = c.measureText(tip).width / 2 + 16;
     c.fillStyle = 'rgba(10,16,28,0.75)';
     c.fillRect(mid - half, y - 30, half * 2, 62);
-    this.text('TUTORIAL', mid, y - 22, 'small', GOOD, 'midtop');
+    this.text(title, mid, y - 22, 'small', GOOD, 'midtop');
     this.text(tip, mid, y, 'font', INK, 'midtop');
   }
 

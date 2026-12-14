@@ -12,12 +12,14 @@ import type { Sounds } from './sound';
 import { clamp } from './vec';
 import type { Vec3 } from './vec';
 import { World } from './world';
-import { tutorialTip } from './tutorial';
+import { FlightTutorial, tutorialTip } from './tutorial';
 
 /** Where the number of City Run levels beaten is kept between visits. */
 export interface Progress {
   load(): number;
   save(beaten: number): void;
+  /** Called when the free flight tutorial is finished or skipped. */
+  tutorialSeen?(): void;
 }
 
 export interface Controls {
@@ -57,6 +59,8 @@ export class Game {
   /** How many levels have been finished; the next one is the furthest you can play. */
   private beaten: number;
   private practised = { roll: false, pitch: false };
+  /** The free flight tutorial while it is running (it waits while you are in City Run). */
+  private tutorial: FlightTutorial | null = null;
   private crashInWater = false;
   private landedAt: { pos: Vec3; yaw: number } | null = null;
 
@@ -82,6 +86,33 @@ export class Game {
     this.landedAt = null;
     this.restart();
     this.notify(`Map: ${this.world.map.name}`);
+  }
+
+  // -- tutorial -----------------------------------------------------------
+  startTutorial(): void {
+    this.tutorial = new FlightTutorial();
+  }
+
+  /** T: skip the tutorial, or start it again. Only in free flight. */
+  toggleTutorial(): void {
+    if (this.levelIndex !== null) return;
+    if (this.tutorial) {
+      this.endTutorial('Tutorial skipped - press T to see it again');
+    } else {
+      this.restart();
+      this.startTutorial();
+    }
+  }
+
+  private endTutorial(message: string): void {
+    this.tutorial = null;
+    this.progress.tutorialSeen?.();
+    this.notify(message, 4);
+  }
+
+  get tutorialState(): { step: number; count: number; tip: string } | null {
+    if (!this.tutorial || this.levelIndex !== null) return null;
+    return { step: this.tutorial.step, count: FlightTutorial.STEP_COUNT, tip: this.tutorial.tip(this.plane, this.status) };
   }
 
   // -- City Run -----------------------------------------------------------
@@ -286,6 +317,11 @@ export class Game {
         const burnDown = e.age < LINGER ? 1 : Math.max(0, (SMOULDER - e.age) / (SMOULDER - LINGER));
         sounds.fireLevel(rampIn * (0.25 + 0.75 * burnDown));
       }
+    }
+
+    if (this.tutorial && this.levelIndex === null && !this.paused) {
+      this.tutorial.update(plane, this.status);
+      if (this.tutorial.finished) this.endTutorial('Tutorial complete!');
     }
 
     const quiet = this.paused || this.status !== null;

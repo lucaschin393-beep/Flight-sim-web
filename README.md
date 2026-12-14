@@ -34,6 +34,7 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `N` (or `F1`–`F5`) | Change map |
 | `Space` / `Esc` | Pause / resume |
 | `P` | Change view (3rd person ⇄ 1st person) |
+| `T` | Skip / replay the free flight tutorial |
 | `L` | City Run levels on / off |
 | `Enter` | Next level (after finishing one) |
 | `R` | Restart (after a safe landing: carry on from where you landed) |
@@ -64,6 +65,11 @@ Set `INVERT_PITCH` in `src/config.ts` if you prefer `W` = climb.
 
 Switching maps restarts you at the runway (always on dry land) in the same aircraft.
 Land, water and shores are generated from a seeded height field, so a map is the same every time.
+
+## Tutorial
+
+On your first visit a free flight tutorial walks you through turning, climbing, throttle, landing gear,
+slowing down, landing and taking off again. Press `T` to skip it, or to start it again later.
 
 ## City Run
 
