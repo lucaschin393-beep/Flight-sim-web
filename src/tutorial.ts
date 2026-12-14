@@ -23,7 +23,7 @@ export function tutorialTip(level: Level, plane: Plane, done: Practised): string
   return 'Fly through the gap between the towers, and stay inside the orange lines.';
 }
 
-const STEPS = ['turn', 'pitch', 'throttle', 'gear', 'slow', 'land', 'takeoff'] as const;
+const STEPS = ['turn', 'pitch', 'throttle', 'gear', 'slow', 'land', 'takeoff', 'raise'] as const;
 
 /** The free flight tutorial: one skill at a time, moving on once you have done it. */
 export class FlightTutorial {
@@ -31,6 +31,7 @@ export class FlightTutorial {
   private index = 0;
   private startThrottle: number | null = null;
   private parked = false;
+  private sawGearDown = false;
 
   get step(): number {
     return this.index + 1;
@@ -69,6 +70,12 @@ export class FlightTutorial {
         else if (status === null && plane.onGround) this.parked = true;
         else if (status === null && this.parked && plane.altitude > 20) this.index++;
         break;
+      case 'raise':
+        // The gear has to be seen down first: restarting after a crash puts it up for you.
+        if (crashed) this.sawGearDown = false;
+        else if (plane.gearDown) this.sawGearDown = true;
+        else if (status === null && this.sawGearDown) this.index++;
+        break;
     }
   }
 
@@ -82,6 +89,11 @@ export class FlightTutorial {
       case 'pitch': return 'Hold S to climb, or W to dive.';
       case 'throttle': return 'Change your power: Shift or E for more, Ctrl or Q for less.';
       case 'gear': return 'Press G to lower the landing gear.';
+      case 'raise':
+        if (status) return 'Press R, take off, then press G to raise your landing gear.';
+        if (plane.onGround) return 'Take off, then press G to raise your landing gear.';
+        return plane.gearDown ? 'You are airborne: press G to raise your landing gear.'
+          : 'Press G to lower the gear, then G again to raise it.';
       case 'slow': return 'Slow down for landing: cut the throttle and hold B to brake.';
       case 'land':
         if (plane.speed >= plane.spec.landSpeed) return 'Too fast to land: cut the throttle and hold B.';

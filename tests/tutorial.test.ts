@@ -51,6 +51,10 @@ describe('free flight tutorial', () => {
     fly(game, 7, { throttle: 1 });
     fly(game, 3, { throttle: 1, pitch: 0.4 });
     fly(game, 5, { throttle: 1 });
+    expect(game.tutorialState?.tip).toContain('raise your landing gear');
+    expect(seen.count).toBe(0);
+    game.toggleGear();
+    fly(game, 0.1);
     expect(game.tutorialState).toBeNull();
     expect(seen.count).toBe(1);
   });

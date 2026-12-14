@@ -70,7 +70,7 @@ Land, water and shores are generated from a seeded height field, so a map is the
 ## Tutorial
 
 On your first visit a free flight tutorial walks you through turning, climbing, throttle, landing gear,
-slowing down, landing and taking off again. Press `T` to skip it, or to start it again later.
+slowing down, landing, taking off again and raising the gear. Press `T` to skip it, or to start it again later.
 
 ## City Run
 
