@@ -235,19 +235,21 @@ export class Hud {
   }
 
   private hangarPanel(h: HangarState): void {
-    const c = this.ctx, mid = Math.floor(this.w / 2), top = Math.floor(this.h / 2) - 190;
+    const c = this.ctx, mid = Math.floor(this.w / 2), rows = h.planes.length;
+    const step = Math.min(56, Math.floor((this.h - 190) / rows)); // fit short windows
+    const top = Math.max(8, Math.floor((this.h - 150 - rows * step) / 2));
     c.fillStyle = 'rgba(10,16,28,0.94)';
     c.fillRect(0, 0, this.w, this.h);
     this.text('HANGAR', mid, top, 'big', INK, 'midtop');
     this.text(`You have ${h.coins} coins. Fly into gold coins to earn more.`, mid, top + 50, 'font', WARN, 'midtop');
     h.planes.forEach((p, i) => {
-      const y = top + 100 + i * 56;
+      const y = top + 90 + i * step;
       const state = p.selected ? 'FLYING' : p.owned ? 'owned' : `${p.price} coins`;
       const color = p.selected ? GOOD : p.owned || h.coins >= p.price ? INK : 'rgb(140,148,164)';
       this.text(`${i + 1}   ${p.name}  -  ${state}`, mid, y, 'font', color, 'midtop');
-      this.text(p.blurb, mid, y + 24, 'small', color, 'midtop');
+      this.text(p.blurb, mid, y + 21, 'small', color, 'midtop');
     });
-    this.text('Press 1-4 to fly or buy (restarts the level)   -   V to close', mid, top + 340, 'small', INK, 'midtop');
+    this.text(`Press 1-${rows} to fly or buy (restarts the level)   -   V to close`, mid, top + 96 + rows * step, 'small', INK, 'midtop');
   }
 
   private gearIndicator(plane: Plane): void {

@@ -112,7 +112,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyM') hud.notify(sounds.toggleMute() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') game.toggleGear();
   else if (e.code === 'KeyC') game.selectAircraft('next');
-  else if (/^Digit[1-4]$/.test(e.code)) game.selectAircraft(Number(e.code.slice(5)) - 1);
+  else if (/^Digit[1-9]$/.test(e.code)) game.selectAircraft(Number(e.code.slice(5)) - 1);
 });
 window.addEventListener('keyup', (e) => down.delete(e.code));
 window.addEventListener('blur', () => down.clear());

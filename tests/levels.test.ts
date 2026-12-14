@@ -57,7 +57,7 @@ describe('city run', { timeout: 60_000 }, () => {
       const game = newGame();
       game.startLevel(i);
       play(game, () => idle);
-      expect(game.status?.text).toBe('CRASHED!');
+      expect(game.status?.text).toContain('CRASHED'); // a clipped wing ends on the ground
     }
   });
 

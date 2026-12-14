@@ -71,6 +71,41 @@ export const LEVELS: readonly Level[] = [
       { z: 3120, over: 130 }, { z: 3600, gap: 20, width: 95 }],
     runway: { x: -40, z: 4450 },
   },
+  {
+    name: 'Stepping Stones', destination: 'Riverside Heliport', halfWidth: 210, ceiling: 240, start: START,
+    rows: [{ z: 500, over: 100 }, { z: 1000, gap: -60, width: 110 }, { z: 1500, over: 130 },
+      { z: 2050, gap: 70, width: 105 }, { z: 2550, over: 145 }, { z: 3100, gap: -20, width: 100 }],
+    runway: { x: 0, z: 4000 },
+  },
+  {
+    name: 'Slalom', destination: 'Stadium Field', halfWidth: 240, ceiling: 220, start: START,
+    rows: [{ z: 500, gap: -90, width: 105 }, { z: 950, gap: 80, width: 100 }, { z: 1400, gap: -90, width: 100 },
+      { z: 1850, gap: 80, width: 95 }, { z: 2300, gap: -90, width: 95 }, { z: 2750, gap: 80, width: 95 },
+      { z: 3200, gap: -40, width: 95 }],
+    runway: { x: 30, z: 4050 },
+  },
+  {
+    name: 'Narrow Streets', destination: 'Market Quarter', halfWidth: 150, ceiling: 210, start: START,
+    rows: [{ z: 500, gap: 40, width: 90 }, { z: 900, gap: -30, width: 88 }, { z: 1300, gap: 50, width: 85 },
+      { z: 1700, gap: -40, width: 85 }, { z: 2100, gap: 30, width: 82 }, { z: 2500, gap: -50, width: 82 },
+      { z: 2900, gap: 20, width: 80 }, { z: 3300, gap: -20, width: 80 }],
+    runway: { x: 0, z: 4100 },
+  },
+  {
+    name: 'Skyline', destination: 'Observatory Hill', halfWidth: 230, ceiling: 260, start: START,
+    rows: [{ z: 500, gap: 60, width: 100 }, { z: 1000, over: 150 }, { z: 1550, gap: -80, width: 95 },
+      { z: 2000, gap: 40, width: 90 }, { z: 2550, over: 165 }, { z: 3150, gap: -50, width: 90 },
+      { z: 3600, gap: 70, width: 88 }, { z: 4150, over: 120 }],
+    runway: { x: -20, z: 5100 },
+  },
+  {
+    name: 'Grand Tour', destination: 'International Terminal', halfWidth: 250, ceiling: 240, start: START,
+    rows: [{ z: 500, gap: -80, width: 95 }, { z: 930, gap: 60, width: 90 }, { z: 1400, over: 140 },
+      { z: 1900, gap: -60, width: 85 }, { z: 2320, gap: 70, width: 85 }, { z: 2750, gap: -90, width: 85 },
+      { z: 3250, over: 155 }, { z: 3800, gap: 50, width: 80 }, { z: 4220, gap: -60, width: 80 },
+      { z: 4650, gap: 20, width: 80 }],
+    runway: { x: 40, z: 5500 },
+  },
 ];
 
 const COIN_CLEARANCE = 22; // metres from a gap's side to the coin in it: a wing only just fits

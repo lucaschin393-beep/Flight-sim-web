@@ -79,20 +79,23 @@ towers, climb over the low blocks, and stay between the orange walls and under t
 last towers, lower the gear (`G`), slow down and make a safe landing on the green-edged runway.
 Crashing, touching down off the runway, leaving the zone or overshooting fails the level (`R` retries).
 
-There are five levels: First Flight (with an on-screen tutorial), Zig Zag, Up and Over, Financial
-District and The Gauntlet. Each one unlocks when you land the one before it; `N` cycles through the
+There are ten levels: First Flight (with an on-screen tutorial), Zig Zag, Up and Over, Financial
+District, The Gauntlet, Stepping Stones, Slalom, Narrow Streets, Skyline and Grand Tour. Each one unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
 City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it
 (20 each). They are yours at once, even if you crash later, and come back on every attempt. Press `V`
-for the hangar and `1`–`4` to buy or pick a plane:
+for the hangar and `1`–`7` to buy or pick a plane:
 
 | Plane | Price | Character |
 |-------|-------|-----------|
 | Pigeon Commuter | free | Small and steady, but slow to turn |
 | Swift Regional Jet | 200 | Rolls and turns faster |
 | Meridian Jetliner | 500 | Agile, and can touch down faster |
-| Aurora Flagship | 1000 | Sharpest turns, easiest landings |
+| Aurora Flagship | 1000 | Sharp turns and easy landings |
+| Hummingbird Shuttle | 1500 | Tiny: slips through gaps the others scrape |
+| Comet Express | 2200 | Fast: for beating your best times |
+| Phoenix Royale | 3000 | Small, sharp and forgiving |
 
 ## How to fly
 

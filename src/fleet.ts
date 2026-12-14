@@ -52,10 +52,31 @@ export const CITY_FLEET: readonly CityPlane[] = [
     }),
   },
   {
-    price: 1000, blurb: 'The best: sharpest turns, easiest landings',
+    price: 1000, blurb: 'Sharp turns and easy landings',
     spec: cityAircraft('Aurora Flagship', [222, 170, 40], 0.65, {
       minSpeed: 30, maxSpeed: 110, stallSpeed: 23, drag: 0.0004, landSpeed: 70,
       pitchRate: 0.95, rollRate: 2.1, controlSpeed: 52, turnFactor: 2.5, maxTurnRate: 1.0, maxRoll: 1.3,
+    }),
+  },
+  {
+    price: 1500, blurb: 'Tiny: slips through gaps the others scrape',
+    spec: cityAircraft('Hummingbird Shuttle', [130, 60, 180], 0.42, {
+      minSpeed: 28, maxSpeed: 95, stallSpeed: 21, drag: 0.00045, landSpeed: 62,
+      pitchRate: 1.0, rollRate: 2.3, controlSpeed: 48, turnFactor: 2.5, maxTurnRate: 1.05, maxRoll: 1.3,
+    }),
+  },
+  {
+    price: 2200, blurb: 'Fast: for beating your best times',
+    spec: cityAircraft('Comet Express', [240, 110, 20], 0.55, {
+      minSpeed: 32, maxSpeed: 135, stallSpeed: 24, drag: 0.0004, landSpeed: 75,
+      pitchRate: 1.0, rollRate: 2.6, controlSpeed: 55, turnFactor: 3.0, maxTurnRate: 1.2, maxRoll: 1.35,
+    }),
+  },
+  {
+    price: 3000, blurb: 'The ultimate: small, sharp and forgiving',
+    spec: cityAircraft('Phoenix Royale', [20, 20, 30], 0.45, {
+      minSpeed: 26, maxSpeed: 120, stallSpeed: 19, drag: 0.00045, landSpeed: 80,
+      pitchRate: 1.1, rollRate: 2.8, controlSpeed: 45, turnFactor: 3.0, maxTurnRate: 1.25, maxRoll: 1.35,
     }),
   },
 ];
