@@ -6,7 +6,7 @@ import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
 import * as cfg from './config';
 import { Explosion, LINGER, Piece, SMOULDER } from './explosion';
 import type { LevelState, Status } from './hud';
-import { CityWorld, LEVELS, STRIP_LENGTH, onStrip } from './levels';
+import { CityWorld, LEVELS, LEVELS_PER_WORLD, STRIP_LENGTH, WORLD_NAMES, onStrip, worldOf } from './levels';
 import { MAPS } from './maps';
 import { Plane } from './plane';
 import { Rng } from './rng';
@@ -149,7 +149,7 @@ export class Game {
     this.world = new CityWorld(LEVELS[this.levelIndex]);
     this.landedAt = null;
     this.restart();
-    this.notify(`Level ${this.levelIndex + 1}: land at ${LEVELS[this.levelIndex].destination}`, 4);
+    this.notify(`World ${worldOf(index) + 1}, level ${(index % LEVELS_PER_WORLD) + 1}: land at ${LEVELS[index].destination}`, 4);
   }
 
   /** Enter City Run at the first level not yet beaten, or go back to free flight. */
@@ -167,7 +167,18 @@ export class Game {
       return;
     }
     if (this.levelIndex > 0) this.startLevel(0);
-    if (next < LEVELS.length) this.notify(`Level ${next + 1} is locked - land level ${next} first`);
+    if (next < LEVELS.length) this.notify('The next level is locked - land this one first');
+  }
+
+  /** O: jump to the other world, at the furthest level you can play there. */
+  switchWorld(): void {
+    if (this.levelIndex === null) return;
+    const other = 1 - worldOf(this.levelIndex), first = other * LEVELS_PER_WORLD;
+    if (!this.isUnlocked(first)) {
+      this.notify(`World ${other + 1} is locked - finish all of World ${other} first`);
+      return;
+    }
+    this.startLevel(Math.min(this.beaten, first + LEVELS_PER_WORLD - 1));
   }
 
   /** Enter after finishing a level: on to the next one. */
@@ -183,7 +194,8 @@ export class Game {
       coins: this.hangar.coins,
       taken: this.takenCoins.size,
       total: this.world instanceof CityWorld ? this.world.coins.length : 0,
-      number: this.levelIndex + 1, count: LEVELS.length, name: level.name, destination: level.destination,
+      world: worldOf(this.levelIndex) + 1, worldName: WORLD_NAMES[worldOf(this.levelIndex)],
+      number: (this.levelIndex % LEVELS_PER_WORLD) + 1, count: LEVELS_PER_WORLD, name: level.name, destination: level.destination,
       time: this.levelTime, distance: level.runway.z - z, offset: level.runway.x - x,
       approach: z > level.rows[level.rows.length - 1].z + 40,
       tip: this.levelIndex === 0 ? tutorialTip(level, this.plane, this.practised) : null,
@@ -226,12 +238,15 @@ export class Game {
       return;
     }
     const last = this.levelIndex === LEVELS.length - 1;
+    const worldDone = !last && (this.levelIndex! + 1) % LEVELS_PER_WORLD === 0;
+    const world = worldOf(this.levelIndex!) + 1;
+    const next = last ? 'R to replay, N for level 1' : `Enter for ${worldDone ? `World ${world + 1}` : 'the next level'}, R to replay`;
     this.levelDone = true;
     this.beaten = Math.max(this.beaten, this.levelIndex! + 1);
     this.progress.save(this.beaten);
     this.status = {
-      text: last ? 'All levels complete!' : `Landed at ${level.destination}!`, color: GREEN,
-      hint: `${this.takenCoins.size}/${(this.world as CityWorld).coins.length} coins  -  ${this.levelTime.toFixed(1)} s  -  ${last ? 'R to replay, N for level 1' : 'Enter for the next level, R to replay'}`,
+      text: last ? 'All levels complete!' : worldDone ? `Landed - World ${world} complete!` : `Landed at ${level.destination}!`, color: GREEN,
+      hint: `${this.takenCoins.size}/${(this.world as CityWorld).coins.length} coins  -  ${this.levelTime.toFixed(1)} s  -  ${next}`,
     };
   }
 

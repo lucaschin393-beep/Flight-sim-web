@@ -106,7 +106,84 @@ export const LEVELS: readonly Level[] = [
       { z: 4650, gap: 20, width: 80 }],
     runway: { x: 40, z: 5500 },
   },
+  // -- World 2: the city at night --
+  {
+    name: 'Lights Out', destination: 'Lantern Wharf', halfWidth: 200, ceiling: 230, start: START,
+    rows: [{ z: 500, gap: 60, width: 95 }, { z: 940, gap: -60, width: 95 }, { z: 1380, gap: 70, width: 92 },
+      { z: 1820, gap: -50, width: 92 }, { z: 2260, gap: 30, width: 90 }],
+    runway: { x: 0, z: 3110 },
+  },
+  {
+    name: 'Neon Alley', destination: 'Arcade District', halfWidth: 150, ceiling: 210, start: START,
+    rows: [{ z: 500, gap: -45, width: 85 }, { z: 940, gap: 40, width: 85 }, { z: 1380, gap: -50, width: 84 },
+      { z: 1820, gap: 45, width: 82 }, { z: 2260, gap: -35, width: 82 }, { z: 2700, gap: 40, width: 80 }],
+    runway: { x: 20, z: 3550 },
+  },
+  {
+    name: 'Rooftop Run', destination: 'Moonlit Terrace', halfWidth: 210, ceiling: 250, start: START,
+    rows: [{ z: 500, over: 110 }, { z: 1000, gap: 60, width: 90 }, { z: 1520, over: 140 },
+      { z: 2020, gap: -70, width: 90 }, { z: 2540, over: 155 }, { z: 3040, gap: 40, width: 88 },
+      { z: 3560, over: 120 }],
+    runway: { x: -30, z: 4410 },
+  },
+  {
+    name: 'Switchback', destination: 'Night Market', halfWidth: 240, ceiling: 220, start: START,
+    rows: [{ z: 500, gap: -100, width: 92 }, { z: 940, gap: 80, width: 90 }, { z: 1380, gap: -100, width: 90 },
+      { z: 1820, gap: 80, width: 88 }, { z: 2260, gap: -100, width: 88 }, { z: 2700, gap: 80, width: 86 },
+      { z: 3140, gap: -60, width: 85 }],
+    runway: { x: 40, z: 3990 },
+  },
+  {
+    name: 'Glass Canyon', destination: 'Crystal Tower Pad', halfWidth: 130, ceiling: 220, start: START,
+    rows: [{ z: 500, gap: 30, width: 82 }, { z: 940, gap: -30, width: 82 }, { z: 1380, gap: 35, width: 80 },
+      { z: 1820, gap: -35, width: 80 }, { z: 2260, gap: 30, width: 80 }, { z: 2700, gap: -30, width: 80 },
+      { z: 3140, gap: 35, width: 80 }, { z: 3580, gap: 0, width: 80 }],
+    runway: { x: 0, z: 4430 },
+  },
+  {
+    name: 'High Wire', destination: 'Antenna Peak', halfWidth: 220, ceiling: 270, start: START,
+    rows: [{ z: 500, over: 150 }, { z: 1080, over: 160 }, { z: 1580, gap: -60, width: 88 },
+      { z: 2100, over: 170 }, { z: 2600, gap: 70, width: 86 }, { z: 3120, over: 175 },
+      { z: 3620, gap: -40, width: 85 }],
+    runway: { x: 30, z: 4470 },
+  },
+  {
+    name: 'Pinball', destination: 'Casino Strip', halfWidth: 250, ceiling: 230, start: START,
+    rows: [{ z: 500, gap: 90, width: 88 }, { z: 940, gap: -50, width: 86 }, { z: 1380, gap: 100, width: 85 },
+      { z: 1820, gap: -70, width: 85 }, { z: 2260, gap: 60, width: 84 }, { z: 2700, gap: -100, width: 84 },
+      { z: 3140, gap: 40, width: 82 }, { z: 3580, gap: -60, width: 82 }, { z: 4020, gap: 20, width: 82 }],
+    runway: { x: -40, z: 4870 },
+  },
+  {
+    name: 'Blackout', destination: 'Power Station', halfWidth: 230, ceiling: 250, start: START,
+    rows: [{ z: 500, gap: -80, width: 85 }, { z: 1020, over: 130 }, { z: 1520, gap: 70, width: 84 },
+      { z: 1960, gap: -70, width: 82 }, { z: 2480, over: 150 }, { z: 2980, gap: 80, width: 82 },
+      { z: 3420, gap: -60, width: 80 }, { z: 3940, over: 165 }, { z: 4440, gap: 30, width: 80 }],
+    runway: { x: 20, z: 5290 },
+  },
+  {
+    name: 'Red Eye', destination: 'Midnight Terminal', halfWidth: 260, ceiling: 240, start: START,
+    rows: [{ z: 500, gap: 100, width: 84 }, { z: 940, gap: -60, width: 82 }, { z: 1380, gap: 90, width: 82 },
+      { z: 1900, over: 140 }, { z: 2400, gap: -100, width: 80 }, { z: 2840, gap: 60, width: 80 },
+      { z: 3280, gap: -90, width: 80 }, { z: 3800, over: 155 }, { z: 4300, gap: 70, width: 80 },
+      { z: 4740, gap: -40, width: 80 }],
+    runway: { x: -30, z: 5590 },
+  },
+  {
+    name: 'The Final Approach', destination: 'Starlight Airport', halfWidth: 250, ceiling: 260, start: START,
+    rows: [{ z: 500, gap: -90, width: 82 }, { z: 940, gap: 70, width: 80 }, { z: 1460, over: 150 },
+      { z: 1960, gap: -80, width: 80 }, { z: 2400, gap: 80, width: 80 }, { z: 2920, over: 170 },
+      { z: 3420, gap: -90, width: 80 }, { z: 3860, gap: 60, width: 80 }, { z: 4380, over: 120 },
+      { z: 4880, gap: -70, width: 80 }, { z: 5320, gap: 50, width: 80 }, { z: 5760, gap: -20, width: 80 }],
+    runway: { x: 0, z: 6610 },
+  },
 ];
+
+export const LEVELS_PER_WORLD = 10;
+export const WORLD_NAMES = ['Day City', 'Neon Nights'] as const;
+
+/** Which world (0-based) the level at `index` belongs to. */
+export const worldOf = (index: number): number => Math.floor(index / LEVELS_PER_WORLD);
 
 const COIN_CLEARANCE = 22; // metres from a gap's side to the coin in it: a wing only just fits
 
@@ -136,6 +213,11 @@ export function levelCoins(level: Level): Vec3[] {
 const CITY_MAP = new GameMap('City', 'Streets and towers.', 101, {
   level: -99, land: [[104, 106, 112], [96, 98, 104]], far: [100, 104, 108],
   skyTop: [64, 98, 160], horizon: [214, 206, 200], mountains: 0, buildings: [0, 0], trees: 0,
+});
+
+const NIGHT_MAP = new GameMap('Night City', 'The towers after dark.', 131, {
+  level: -99, land: [[34, 36, 50], [30, 32, 45]], far: [28, 30, 44],
+  skyTop: [6, 8, 24], horizon: [52, 40, 82], mountains: 0, buildings: [0, 0], trees: 0,
 });
 
 const DEPTH = 40; // north-south size of the row buildings
@@ -184,10 +266,13 @@ function streetPolys(level: Level): Poly[] {
 export class CityWorld extends World {
   override readonly runway: Poly[];
   readonly coins: readonly Vec3[];
+  readonly night: boolean;
   private readonly rowObjects: Obj[];
 
   constructor(readonly level: Level) {
-    super(CITY_MAP.seed + LEVELS.indexOf(level), CITY_MAP);
+    const index = LEVELS.indexOf(level), map = worldOf(index) === 1 ? NIGHT_MAP : CITY_MAP;
+    super(map.seed + index, map);
+    this.night = map === NIGHT_MAP;
     this.runway = streetPolys(level);
     this.coins = levelCoins(level);
     const rng = new Rng(this.seed);

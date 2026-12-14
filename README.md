@@ -37,6 +37,7 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `T` | Skip / replay the free flight tutorial |
 | `L` | City Run levels on / off |
 | `V` | City Run hangar: buy and pick airliners |
+| `O` | City Run: switch world |
 | `Enter` | Next level (after finishing one) |
 | `R` | Restart (after a safe landing: carry on from where you landed) |
 | `M` | Mute / unmute |
@@ -79,8 +80,10 @@ towers, climb over the low blocks, and stay between the orange walls and under t
 last towers, lower the gear (`G`), slow down and make a safe landing on the green-edged runway.
 Crashing, touching down off the runway, leaving the zone or overshooting fails the level (`R` retries).
 
-There are ten levels: First Flight (with an on-screen tutorial), Zig Zag, Up and Over, Financial
-District, The Gauntlet, Stepping Stones, Slalom, Narrow Streets, Skyline and Grand Tour. Each one unlocks when you land the one before it; `N` cycles through the
+There are two worlds of ten levels. World 1, **Day City**: First Flight (with an on-screen tutorial),
+Zig Zag, Up and Over, Financial District, The Gauntlet, Stepping Stones, Slalom, Narrow Streets,
+Skyline and Grand Tour. World 2, **Neon Nights**, is harder and flown after dark; it opens when you
+finish World 1. Press `O` to switch worlds. Each one unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
 City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it

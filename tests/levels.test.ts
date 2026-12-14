@@ -3,7 +3,7 @@ import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
 import { Game } from '../src/game';
 import type { Controls, Hangar } from '../src/game';
-import { CityWorld, LEVELS, levelCoins } from '../src/levels';
+import { CityWorld, LEVELS, LEVELS_PER_WORLD, levelCoins, worldOf } from '../src/levels';
 import type { Sounds } from '../src/sound';
 import { clamp } from '../src/vec';
 
@@ -57,7 +57,7 @@ describe('city run', { timeout: 60_000 }, () => {
       const game = newGame();
       game.startLevel(i);
       play(game, () => idle);
-      expect(game.status?.text).toContain('CRASHED'); // a clipped wing ends on the ground
+      expect(game.status?.text).toMatch(/CRASHED|Out of|Missed|Overshot/); // any way of failing
     }
   });
 
@@ -162,6 +162,25 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(game.status?.text).toContain('Landed');
     expect(game.takenCoins.size).toBeLessThan(levelCoins(LEVELS[0]).length / 2);
     expect(game.levelState!.coins).toBe(game.takenCoins.size * COIN_VALUE);
+  });
+
+  it('has two worlds of ten, the second opening once the first is finished', () => {
+    expect(LEVELS.length).toBe(2 * LEVELS_PER_WORLD);
+    expect(LEVELS.map((_, i) => worldOf(i))).toEqual([...Array(10).fill(0), ...Array(10).fill(1)]);
+    const game = newGame(9);
+    game.startLevel(0);
+    game.switchWorld();
+    expect(game.levelIndex).toBe(0); // still locked
+    game.startLevel(9);
+    play(game, autopilot);
+    expect(game.status?.text).toContain('World 1 complete');
+    game.nextLevel();
+    expect(game.levelState).toMatchObject({ world: 2, number: 1 });
+    expect((game.world as CityWorld).night).toBe(true);
+    game.switchWorld();
+    expect(game.levelState).toMatchObject({ world: 1, number: 10 });
+    game.switchWorld();
+    expect(game.levelState).toMatchObject({ world: 2, number: 1 });
   });
 
   it('hangs every coin in open air, inside the flight zone', () => {

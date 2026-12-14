@@ -5,6 +5,7 @@ import type { GameCamera } from './camera';
 import * as cfg from './config';
 import type { Explosion, Piece } from './explosion';
 import { facadeGeometries, facadeMaterials, LevelMarkers } from './cityview';
+import { CityWorld } from './levels';
 import { particleLook } from './explosion';
 import { polysToGeometry, setFrame, toThree } from './geometry';
 import type { GameMap } from './maps';
@@ -145,7 +146,8 @@ interface ChunkView {
 export class SceneView {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly facadeMaterials = facadeMaterials();
+  private readonly dayFacades = facadeMaterials();
+  private readonly nightFacades = facadeMaterials(true);
   private readonly markers = new LevelMarkers(this.scene);
   private readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 40000);
   private readonly sky: THREE.Mesh;
@@ -301,7 +303,8 @@ export class SceneView {
         const contents = world.chunk(cx, cz);
         const polys = contents.flatMap((o) => o.polys);
         const facades = facadeGeometries(contents.flatMap((o) => o.facade ?? []))
-          .map(([style, geo]) => new THREE.Mesh(geo, this.facadeMaterials[style]));
+          .map(([style, geo]) => new THREE.Mesh(geo,
+            (world instanceof CityWorld && world.night ? this.nightFacades : this.dayFacades)[style]));
         if (facades.length) this.chunkRoot.add(...facades);
         const objects = polys.length ? new THREE.Mesh(polysToGeometry(polys), this.litMaterial) : null;
         this.chunkRoot.add(terrain);

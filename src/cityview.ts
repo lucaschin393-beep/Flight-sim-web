@@ -11,13 +11,15 @@ const FLOOR = 3.5; // metres per storey
 const TILES = 16; // windows across and storeys up in one texture
 
 /** One texture per building colour: two glass curtain walls and two masonry styles. */
-function facadeTexture(style: number): THREE.Texture {
+function facadeTexture(style: number, night: boolean): THREE.Texture {
   const cell = 32;
   const c = document.createElement('canvas');
   c.width = c.height = cell * TILES;
   const g = c.getContext('2d')!;
   const rng = new Rng(style + 1);
-  const [r, gr, b] = BUILDING_COLORS[style];
+  // after dark the walls are near black and many more windows glow, each tower in its own colour
+  const [r, gr, b] = BUILDING_COLORS[style].map((v) => (night ? Math.round(v * 0.16) : v));
+  const glow = ['rgb(255,220,130)', 'rgb(90,230,255)', 'rgb(255,100,210)', 'rgb(150,255,160)'][style];
   g.fillStyle = `rgb(${r},${gr},${b})`;
   g.fillRect(0, 0, c.width, c.height);
   const glass = style === 0 || style === 2;
@@ -25,15 +27,17 @@ function facadeTexture(style: number): THREE.Texture {
     for (let col = 0; col < TILES; col++) {
       const x = col * cell, y = row * cell;
       const [wx, wy, ww, wh] = glass ? [2, 5, cell - 4, cell - 8] : [8, 7, cell - 16, cell - 13];
-      const lit = rng.random() < 0.13;
+      const lit = rng.random() < (night ? 0.4 : 0.13);
       const shade = rng.uniform(-18, 18);
       const pane = g.createLinearGradient(x, y + wy, x, y + wy + wh);
-      pane.addColorStop(0, lit ? 'rgb(255,226,150)' : `rgb(${92 + shade},${132 + shade},${170 + shade})`);
-      pane.addColorStop(1, lit ? 'rgb(236,184,96)' : `rgb(${36 + shade},${54 + shade},${78 + shade})`);
+      const dim = night ? 0.25 : 1;
+      const glass2 = (v: number) => Math.round((v + shade) * dim);
+      pane.addColorStop(0, lit ? (night ? glow : 'rgb(255,226,150)') : `rgb(${glass2(92)},${glass2(132)},${glass2(170)})`);
+      pane.addColorStop(1, lit ? (night ? glow : 'rgb(236,184,96)') : `rgb(${glass2(36)},${glass2(54)},${glass2(78)})`);
       g.fillStyle = pane;
       g.fillRect(x + wx, y + wy, ww, wh);
       if (!glass) { // sill and centre mullion
-        g.fillStyle = 'rgba(255,255,255,0.55)';
+        g.fillStyle = night ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.55)';
         g.fillRect(x + wx - 2, y + wy + wh, ww + 4, 3);
         g.fillRect(x + wx + ww / 2 - 1, y + wy, 2, wh);
       }
@@ -47,8 +51,12 @@ function facadeTexture(style: number): THREE.Texture {
   return texture;
 }
 
-export function facadeMaterials(): THREE.MeshLambertMaterial[] {
-  return BUILDING_COLORS.map((_, i) => new THREE.MeshLambertMaterial({ map: facadeTexture(i), vertexColors: true }));
+/** By day the walls take the sunlight; at night they keep their own glow. */
+export function facadeMaterials(night = false): THREE.Material[] {
+  return BUILDING_COLORS.map((_, i) => {
+    const options = { map: facadeTexture(i, night), vertexColors: true };
+    return night ? new THREE.MeshBasicMaterial(options) : new THREE.MeshLambertMaterial(options);
+  });
 }
 
 /** The four walls of each building, merged per texture style. */
@@ -108,6 +116,7 @@ export class LevelMarkers {
     this.coins = [];
     if (!(world instanceof CityWorld)) return;
     const { runway, halfWidth, ceiling } = world.level;
+    const wall = world.night ? 0x37d8ff : 0xff7a3c;
     const add = (geo: THREE.BufferGeometry, color: number, opacity: number) => {
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
         color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide, fog: false }));
@@ -132,11 +141,11 @@ export class LevelMarkers {
     // Walls: a faint pane with bright rails every 55 m up to the ceiling.
     const length = runway.z + STRIP_LENGTH + 400;
     for (const x of [-halfWidth, halfWidth]) {
-      const pane = add(new THREE.PlaneGeometry(length, ceiling), 0xff7a3c, 0.1);
+      const pane = add(new THREE.PlaneGeometry(length, ceiling), wall, 0.1);
       pane.rotation.y = Math.PI / 2;
       pane.position.set(x, ceiling / 2, -(length / 2 - 200));
       for (let y = 55; y <= ceiling; y += 55) {
-        add(new THREE.BoxGeometry(0.8, 0.8, length), 0xff7a3c, 0.5).position.set(x, Math.min(y, ceiling), pane.position.z);
+        add(new THREE.BoxGeometry(0.8, 0.8, length), wall, 0.5).position.set(x, Math.min(y, ceiling), pane.position.z);
       }
     }
   }

@@ -109,6 +109,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Enter') game.nextLevel();
   else if (e.code === 'KeyT') game.toggleTutorial();
   else if (e.code === 'KeyV') game.toggleHangar();
+  else if (e.code === 'KeyO') game.switchWorld();
   else if (e.code === 'KeyM') hud.notify(sounds.toggleMute() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') game.toggleGear();
   else if (e.code === 'KeyC') game.selectAircraft('next');

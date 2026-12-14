@@ -23,6 +23,7 @@ const HELP = [
   'M   mute sound       H   hide help',
   'T   skip / replay the tutorial',
   'V   City Run hangar (buy planes)',
+  'O   City Run: switch world',
 ];
 
 type Anchor = 'topleft' | 'topright' | 'midtop';
@@ -39,6 +40,8 @@ export interface LevelState {
   coins: number;
   taken: number; // gold coins picked up on this flight
   total: number;
+  world: number;
+  worldName: string;
   number: number;
   count: number;
   name: string;
@@ -210,7 +213,7 @@ export class Hud {
 
   private levelPanel(l: LevelState, flying: boolean): void {
     const x = this.w - 16, mid = Math.floor(this.w / 2);
-    this.text(`Level ${l.number}/${l.count}: ${l.name}  (L to leave)`, x, 60, 'font', INK, 'topright');
+    this.text(`World ${l.world}, level ${l.number}/${l.count}: ${l.name}  (L to leave)`, x, 60, 'font', INK, 'topright');
     this.text(`Destination: ${l.destination}`, x, 84, 'font', GOOD, 'topright');
     const side = Math.abs(l.offset) < 15 ? 'ahead' : `${int(Math.abs(l.offset))} m ${l.offset > 0 ? 'right' : 'left'}`;
     const to = l.distance > 0 ? `${int(l.distance)} m to the runway` : 'Over the runway';
