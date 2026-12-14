@@ -1,7 +1,7 @@
 /** Game state and the per-frame rules: flying, landing, crashing, wings, maps. No DOM or WebGL here. */
 import { AIRCRAFT } from './aircraft';
 import type { Aircraft } from './aircraft';
-import { CITY_FLEET, reward } from './fleet';
+import { CITY_FLEET, COIN_RADIUS, COIN_VALUE } from './fleet';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
 import * as cfg from './config';
 import { Explosion, LINGER, Piece, SMOULDER } from './explosion';
@@ -11,7 +11,7 @@ import { MAPS } from './maps';
 import { Plane } from './plane';
 import { Rng } from './rng';
 import type { Sounds } from './sound';
-import { clamp } from './vec';
+import { add, clamp, dist, dot, scale, sub } from './vec';
 import type { Vec3 } from './vec';
 import { World } from './world';
 import { FlightTutorial, tutorialTip } from './tutorial';
@@ -74,6 +74,8 @@ export class Game {
   private tutorial: FlightTutorial | null = null;
   private hangar: Hangar;
   hangarOpen = false;
+  /** Coins (indices into the level's list) picked up on this flight. */
+  takenCoins = new Set<number>();
   /** The free flight aircraft, put back when you leave City Run. */
   private freeSpec: Aircraft = AIRCRAFT[0];
   private crashInWater = false;
@@ -82,10 +84,7 @@ export class Game {
   constructor(private readonly sounds: Sounds, private readonly notify: (text: string, seconds?: number) => void,
     private readonly progress: Progress = { load: () => 0, save: () => {} }) {
     this.beaten = clamp(Math.trunc(progress.load()) || 0, 0, LEVELS.length);
-    // Levels beaten before there was money still pay out.
-    let coins = 0;
-    for (let n = 1; n <= this.beaten; n++) coins += reward(n, true);
-    this.hangar = progress.loadHangar?.() ?? { coins, owned: [0], selected: 0 };
+    this.hangar = progress.loadHangar?.() ?? { coins: 0, owned: [0], selected: 0 };
   }
 
   get view() {
@@ -182,12 +181,30 @@ export class Game {
     const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
     return {
       coins: this.hangar.coins,
+      taken: this.takenCoins.size,
+      total: this.world instanceof CityWorld ? this.world.coins.length : 0,
       number: this.levelIndex + 1, count: LEVELS.length, name: level.name, destination: level.destination,
       time: this.levelTime, distance: level.runway.z - z, offset: level.runway.x - x,
       approach: z > level.rows[level.rows.length - 1].z + 40,
       tip: this.levelIndex === 0 ? tutorialTip(level, this.plane, this.practised) : null,
       edge: level.halfWidth - Math.abs(x), headroom: level.ceiling - y,
     };
+  }
+
+  /** Take any coin the plane touched during this frame's movement. It is banked at once. */
+  private collectCoins(prev: Vec3): void {
+    if (!(this.world instanceof CityWorld)) return;
+    const pos = this.plane.pos, reach = COIN_RADIUS + this.plane.spec.boundingRadius;
+    const step = sub(pos, prev), stepSq = dot(step, step);
+    this.world.coins.forEach((coin, i) => {
+      if (this.takenCoins.has(i)) return;
+      const t = stepSq > 0 ? clamp(dot(sub(coin, prev), step) / stepSq, 0, 1) : 0;
+      if (dist(coin, add(prev, scale(step, t))) > reach) return;
+      this.takenCoins.add(i);
+      this.hangar.coins += COIN_VALUE;
+      this.progress.saveHangar?.(this.hangar);
+      this.sounds.coin();
+    });
   }
 
   /** The wheels (or belly) reached the ground during a level: only a good landing on the runway wins. */
@@ -210,14 +227,11 @@ export class Game {
     }
     const last = this.levelIndex === LEVELS.length - 1;
     this.levelDone = true;
-    const coins = reward(this.levelIndex! + 1, this.levelIndex! >= this.beaten);
-    this.hangar.coins += coins;
-    this.progress.saveHangar?.(this.hangar);
     this.beaten = Math.max(this.beaten, this.levelIndex! + 1);
     this.progress.save(this.beaten);
     this.status = {
       text: last ? 'All levels complete!' : `Landed at ${level.destination}!`, color: GREEN,
-      hint: `+${coins} coins  -  ${this.levelTime.toFixed(1)} s  -  ${last ? 'R to replay, N for level 1' : 'Enter for the next level, R to replay'}`,
+      hint: `${this.takenCoins.size}/${(this.world as CityWorld).coins.length} coins  -  ${this.levelTime.toFixed(1)} s  -  ${last ? 'R to replay, N for level 1' : 'Enter for the next level, R to replay'}`,
     };
   }
 
@@ -321,6 +335,7 @@ export class Game {
     this.hangarOpen = false;
     this.levelTime = 0;
     this.levelDone = false;
+    this.takenCoins = new Set();
     if (this.levelIndex !== null) {
       this.plane.startAt(LEVELS[this.levelIndex].start);
     } else if (this.landedAt && this.status && this.status.text.startsWith('Landed')) {
@@ -347,6 +362,7 @@ export class Game {
         this.levelTime += dt;
         this.practised.roll ||= Math.abs(plane.roll) > 0.25;
         this.practised.pitch ||= Math.abs(plane.pitch) > 0.08;
+        this.collectCoins(prevPos);
       }
 
       const hits = world.hitIndices(plane, prevPos);

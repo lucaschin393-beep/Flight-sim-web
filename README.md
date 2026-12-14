@@ -83,8 +83,9 @@ There are five levels: First Flight (with an on-screen tutorial), Zig Zag, Up an
 District and The Gauntlet. Each one unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
-City Run is flown in airliners only. Landing a level earns coins (100 × the level number the first
-time, a quarter of that on replays). Press `V` for the hangar and `1`–`4` to buy or pick a plane:
+City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it
+(20 each). They are yours at once, even if you crash later, and come back on every attempt. Press `V`
+for the hangar and `1`–`4` to buy or pick a plane:
 
 | Plane | Price | Character |
 |-------|-------|-----------|

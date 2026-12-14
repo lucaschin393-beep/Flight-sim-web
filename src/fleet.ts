@@ -60,5 +60,6 @@ export const CITY_FLEET: readonly CityPlane[] = [
   },
 ];
 
-/** Coins for landing level number `level` (1-based): more the first time. */
-export const reward = (level: number, firstTime: boolean): number => level * (firstTime ? 100 : 25);
+/** What one gold coin in the air is worth, and how close (beyond the plane's reach) takes it. */
+export const COIN_VALUE = 20;
+export const COIN_RADIUS = 5;

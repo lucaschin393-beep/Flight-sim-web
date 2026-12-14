@@ -1,7 +1,7 @@
 /** Web Audio playback of the generated sounds. Everything quietly does nothing until unlocked. */
 import { Rng } from './rng';
 import {
-  ENGINES, LAYER_GAIN, RATE, makeBoom, makeEngineLayer, makeFire, makeGearMotor, makeJet, makeRoll,
+  ENGINES, LAYER_GAIN, RATE, makeBoom, makeCoin, makeEngineLayer, makeFire, makeGearMotor, makeJet, makeRoll,
   makeSnap, makeSplash, makeThunk, makeTouchdown, normalize,
 } from './soundgen';
 
@@ -190,6 +190,11 @@ export class Sounds {
     if (!this.ok || this.muted) return;
     const target = rolling && !quiet ? Math.min(speed / 45, 1) * 0.45 : 0;
     this.loop('wheel_roll', makeRoll, target, dt, target ? 8 : 30);
+  }
+
+  /** A bright chime for picking up a coin. */
+  coin(): void {
+    this.playOnce('coin', makeCoin, 0.45);
   }
 
   wingSnap(): void {

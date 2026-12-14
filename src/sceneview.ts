@@ -34,6 +34,7 @@ export interface Frame {
   wrecked: boolean;
   explosion: Explosion | null;
   wingPieces: readonly Piece[];
+  takenCoins: ReadonlySet<number>;
   time: number;
 }
 
@@ -406,7 +407,7 @@ export class SceneView {
     this.syncChunks(f.world, camPos[0], camPos[2]);
     this.waterMaterial.color.setScalar(1 + 0.04 * Math.sin(f.time * 0.9));
 
-    this.markers.animate(f.time);
+    this.markers.animate(f.time, f.takenCoins);
     this.updatePlane(f.plane, f.drawPlane && !f.wrecked);
     const pieces = [...(f.explosion ? f.explosion.pieces : []), ...f.wingPieces];
     this.updatePieces(pieces);

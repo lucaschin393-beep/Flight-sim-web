@@ -20,7 +20,7 @@ export function tutorialTip(level: Level, plane: Plane, done: Practised): string
   if (z > first) return 'Steer through each gap. Make small, early turns.';
   if (!done.roll) return 'Hold A or D to bank and turn. Let go and the wings level out.';
   if (!done.pitch) return 'Tap S to climb and W to dive, then level off.';
-  return 'Fly through the gap between the towers, and stay inside the orange lines.';
+  return 'Fly into the gold coins to collect them, and through the gap between the towers.';
 }
 
 const STEPS = ['turn', 'pitch', 'throttle', 'gear', 'slow', 'land', 'takeoff', 'raise'] as const;

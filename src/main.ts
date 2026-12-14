@@ -148,6 +148,7 @@ function frame(now: number): void {
     wrecked: game.explosion !== null,
     explosion: game.explosion,
     wingPieces: game.wingPieces,
+    takenCoins: game.takenCoins,
     time: now / 1000,
   });
   hud.draw({

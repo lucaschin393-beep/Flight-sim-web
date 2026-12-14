@@ -37,6 +37,8 @@ export interface Status {
 /** City Run progress, shown while a level is being flown. */
 export interface LevelState {
   coins: number;
+  taken: number; // gold coins picked up on this flight
+  total: number;
   number: number;
   count: number;
   name: string;
@@ -214,7 +216,7 @@ export class Hud {
     const to = l.distance > 0 ? `${int(l.distance)} m to the runway` : 'Over the runway';
     this.text(`${to}  |  ${side}`, x, 108, 'small', INK, 'topright');
     this.text(`Time ${l.time.toFixed(1)} s`, x, 130, 'small', INK, 'topright');
-    this.text(`Coins: ${l.coins}`, x, 152, 'font', WARN, 'topright');
+    this.text(`Coins: ${l.coins}  (${l.taken}/${l.total} here)`, x, 152, 'font', WARN, 'topright');
     if (!flying) return;
     if (l.tip) this.tipBox('TUTORIAL', l.tip);
     if (l.edge < 60) this.text('EDGE OF FLIGHT ZONE - turn back!', mid, 190, 'font', BAD, 'midtop');
@@ -237,7 +239,7 @@ export class Hud {
     c.fillStyle = 'rgba(10,16,28,0.94)';
     c.fillRect(0, 0, this.w, this.h);
     this.text('HANGAR', mid, top, 'big', INK, 'midtop');
-    this.text(`You have ${h.coins} coins. Land levels to earn more.`, mid, top + 50, 'font', WARN, 'midtop');
+    this.text(`You have ${h.coins} coins. Fly into gold coins to earn more.`, mid, top + 50, 'font', WARN, 'midtop');
     h.planes.forEach((p, i) => {
       const y = top + 100 + i * 56;
       const state = p.selected ? 'FLYING' : p.owned ? 'owned' : `${p.price} coins`;

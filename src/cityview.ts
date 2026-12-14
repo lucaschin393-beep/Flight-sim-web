@@ -1,5 +1,6 @@
 /** three.js extras for buildings and City Run: window textures, the runway beacons, zone walls. */
 import * as THREE from 'three';
+import { COIN_RADIUS } from './fleet';
 import { CityWorld, STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
 import { Rng } from './rng';
 import { BUILDING_COLORS } from './world';
@@ -87,10 +88,11 @@ export function facadeGeometries(list: readonly Facade[]): [number, THREE.Buffer
   });
 }
 
-/** Light beams marking the destination runway, and the see-through walls of the flight zone. */
+/** The runway beacons, the see-through walls of the flight zone and the gold coins. */
 export class LevelMarkers {
   private readonly root = new THREE.Group();
   private beams: THREE.Mesh[] = [];
+  private coins: THREE.Mesh[] = [];
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
@@ -99,10 +101,11 @@ export class LevelMarkers {
   set(world: World): void {
     for (const o of this.root.children as THREE.Mesh[]) {
       o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
+      for (const m of [o.material].flat()) m.dispose();
     }
     this.root.clear();
     this.beams = [];
+    this.coins = [];
     if (!(world instanceof CityWorld)) return;
     const { runway, halfWidth, ceiling } = world.level;
     const add = (geo: THREE.BufferGeometry, color: number, opacity: number) => {
@@ -117,6 +120,15 @@ export class LevelMarkers {
       beam.position.set(runway.x + side * (STRIP_HALF_WIDTH + 10), 300, -runway.z);
       return beam;
     });
+    this.coins = world.coins.map(([x, y, z]) => {
+      const disc = new THREE.CylinderGeometry(COIN_RADIUS, COIN_RADIUS, 1.2, 24).rotateX(Math.PI / 2);
+      // Materials for the rim and the two faces.
+      const gold = [0xc88a10, 0xffd23c, 0xffd23c].map((color) => new THREE.MeshBasicMaterial({ color }));
+      const coin = new THREE.Mesh(disc, gold);
+      coin.position.set(x, y, -z);
+      this.root.add(coin);
+      return coin;
+    });
     // Walls: a faint pane with bright rails every 55 m up to the ceiling.
     const length = runway.z + STRIP_LENGTH + 400;
     for (const x of [-halfWidth, halfWidth]) {
@@ -129,7 +141,11 @@ export class LevelMarkers {
     }
   }
 
-  animate(time: number): void {
+  animate(time: number, taken: ReadonlySet<number>): void {
+    this.coins.forEach((coin, i) => {
+      coin.visible = !taken.has(i);
+      coin.rotation.y = time * 3 + i;
+    });
     for (const beam of this.beams) beam.scale.x = beam.scale.z = 1 + 0.3 * Math.sin(time * 4);
   }
 }

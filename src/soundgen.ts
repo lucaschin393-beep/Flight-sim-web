@@ -83,6 +83,16 @@ export function makeJet(rng: Rng, seconds = 2.0): Float32Array {
 }
 
 /** Heavy mechanical clunk: a falling low thump plus a short metallic click. */
+export function makeCoin(_rng: Rng, seconds = 0.35): Float32Array {
+  const out = new Float32Array(Math.floor(RATE * seconds));
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    const freq = t < 0.07 ? 988 : 1319; // two rising notes
+    out[i] = Math.sin(2 * Math.PI * freq * t) * Math.min(1, t * 200) * Math.exp(-7 * t);
+  }
+  return out;
+}
+
 export function makeThunk(rng: Rng, seconds = 0.45): Float32Array {
   const n = Math.floor(RATE * seconds);
   const out = new Float32Array(n);

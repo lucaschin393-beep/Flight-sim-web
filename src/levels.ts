@@ -73,6 +73,23 @@ export const LEVELS: readonly Level[] = [
   },
 ];
 
+/** Where the gold coins hang: along the way through each level, from the start to the runway. */
+export function levelCoins(level: Level): Vec3[] {
+  const way: Vec3[] = level.rows.map((row, i) => {
+    if ('gap' in row) return [row.gap, 80, row.z];
+    const next = level.rows.slice(i).find((r) => 'gap' in r);
+    return [next && 'gap' in next ? next.gap : 0, row.over + 40, row.z];
+  });
+  const between = (a: Vec3, b: Vec3, t: number) => a.map((v, i) => v + (b[i] - v) * t) as unknown as Vec3;
+  const last = way[way.length - 1];
+  const down: Vec3 = [level.runway.x, 0, level.runway.z];
+  return [
+    between(level.start, way[0], 0.4), between(level.start, way[0], 0.7),
+    ...way.flatMap((p, i) => (i ? [between(way[i - 1], p, 0.5), p] : [p])),
+    between(last, down, 0.3), between(last, down, 0.6),
+  ];
+}
+
 const CITY_MAP = new GameMap('City', 'Streets and towers.', 101, {
   level: -99, land: [[104, 106, 112], [96, 98, 104]], far: [100, 104, 108],
   skyTop: [64, 98, 160], horizon: [214, 206, 200], mountains: 0, buildings: [0, 0], trees: 0,
@@ -123,11 +140,13 @@ function streetPolys(level: Level): Poly[] {
 
 export class CityWorld extends World {
   override readonly runway: Poly[];
+  readonly coins: readonly Vec3[];
   private readonly rowObjects: Obj[];
 
   constructor(readonly level: Level) {
     super(CITY_MAP.seed + LEVELS.indexOf(level), CITY_MAP);
     this.runway = streetPolys(level);
+    this.coins = levelCoins(level);
     const rng = new Rng(this.seed);
     this.rowObjects = level.rows.flatMap((row) => rowBuildings(level, row, rng));
   }
