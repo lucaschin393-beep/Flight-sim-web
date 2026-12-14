@@ -1,5 +1,7 @@
 /** Game state and the per-frame rules: flying, landing, crashing, wings, maps. No DOM or WebGL here. */
 import { AIRCRAFT } from './aircraft';
+import type { Aircraft } from './aircraft';
+import { CITY_FLEET, reward } from './fleet';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
 import * as cfg from './config';
 import { Explosion, LINGER, Piece, SMOULDER } from './explosion';
@@ -20,6 +22,15 @@ export interface Progress {
   save(beaten: number): void;
   /** Called when the free flight tutorial is finished or skipped. */
   tutorialSeen?(): void;
+  loadHangar?(): Hangar | null;
+  saveHangar?(hangar: Hangar): void;
+}
+
+/** City Run money and planes (indices into CITY_FLEET). */
+export interface Hangar {
+  coins: number;
+  owned: number[];
+  selected: number;
 }
 
 export interface Controls {
@@ -61,12 +72,20 @@ export class Game {
   private practised = { roll: false, pitch: false };
   /** The free flight tutorial while it is running (it waits while you are in City Run). */
   private tutorial: FlightTutorial | null = null;
+  private hangar: Hangar;
+  hangarOpen = false;
+  /** The free flight aircraft, put back when you leave City Run. */
+  private freeSpec: Aircraft = AIRCRAFT[0];
   private crashInWater = false;
   private landedAt: { pos: Vec3; yaw: number } | null = null;
 
   constructor(private readonly sounds: Sounds, private readonly notify: (text: string, seconds?: number) => void,
     private readonly progress: Progress = { load: () => 0, save: () => {} }) {
     this.beaten = clamp(Math.trunc(progress.load()) || 0, 0, LEVELS.length);
+    // Levels beaten before there was money still pay out.
+    let coins = 0;
+    for (let n = 1; n <= this.beaten; n++) coins += reward(n, true);
+    this.hangar = progress.loadHangar?.() ?? { coins, owned: [0], selected: 0 };
   }
 
   get view() {
@@ -82,6 +101,7 @@ export class Game {
   switchMap(index: number): void {
     this.mapIndex = ((index % MAPS.length) + MAPS.length) % MAPS.length;
     this.world = new World(undefined, MAPS[this.mapIndex]);
+    if (this.levelIndex !== null) this.plane.setSpec(this.freeSpec);
     this.levelIndex = null;
     this.landedAt = null;
     this.restart();
@@ -123,7 +143,9 @@ export class Game {
   /** Play a level. Does nothing if it is still locked. */
   startLevel(index: number): void {
     if (!this.isUnlocked(index)) return;
+    if (this.levelIndex === null) this.freeSpec = this.plane.spec;
     this.levelIndex = index;
+    this.plane.setSpec(CITY_FLEET[this.hangar.selected].spec);
     this.practised = { roll: false, pitch: false };
     this.world = new CityWorld(LEVELS[this.levelIndex]);
     this.landedAt = null;
@@ -159,6 +181,7 @@ export class Game {
     if (this.levelIndex === null) return null;
     const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
     return {
+      coins: this.hangar.coins,
       number: this.levelIndex + 1, count: LEVELS.length, name: level.name, destination: level.destination,
       time: this.levelTime, distance: level.runway.z - z, offset: level.runway.x - x,
       approach: z > level.rows[level.rows.length - 1].z + 40,
@@ -187,11 +210,14 @@ export class Game {
     }
     const last = this.levelIndex === LEVELS.length - 1;
     this.levelDone = true;
+    const coins = reward(this.levelIndex! + 1, this.levelIndex! >= this.beaten);
+    this.hangar.coins += coins;
+    this.progress.saveHangar?.(this.hangar);
     this.beaten = Math.max(this.beaten, this.levelIndex! + 1);
     this.progress.save(this.beaten);
     this.status = {
       text: last ? 'All levels complete!' : `Landed at ${level.destination}!`, color: GREEN,
-      hint: `${this.levelTime.toFixed(1)} s  -  ${last ? 'R to replay, N for level 1' : 'Enter for the next level, R to replay'}`,
+      hint: `+${coins} coins  -  ${this.levelTime.toFixed(1)} s  -  ${last ? 'R to replay, N for level 1' : 'Enter for the next level, R to replay'}`,
     };
   }
 
@@ -213,11 +239,70 @@ export class Game {
   }
 
   selectAircraft(index: number | 'next'): void {
+    if (this.levelIndex !== null) {
+      this.selectCityPlane(index);
+      return;
+    }
     if (this.status !== null) return;
     const i = index === 'next' ? (AIRCRAFT.indexOf(this.plane.spec) + 1) % AIRCRAFT.length : index;
     if (i < 0 || i >= AIRCRAFT.length) return;
     this.plane.setSpec(AIRCRAFT[i]);
     this.camera.snapNextUpdate();
+  }
+
+  // -- City Run planes ----------------------------------------------------
+  /** V: look at the planes on sale. The level waits meanwhile. */
+  toggleHangar(): void {
+    if (this.levelIndex === null) {
+      this.notify('The hangar is in City Run - press L');
+      return;
+    }
+    this.hangarOpen = !this.hangarOpen;
+    this.paused = this.hangarOpen;
+    this.sounds.pause(this.paused);
+  }
+
+  /** Fly an owned airliner, or buy one while the hangar is open. A change restarts the level. */
+  private selectCityPlane(index: number | 'next'): void {
+    const { hangar } = this;
+    if (index === 'next') {
+      const owned = [...hangar.owned].sort((a, b) => a - b);
+      index = owned[(owned.indexOf(hangar.selected) + 1) % owned.length];
+      if (index === hangar.selected) {
+        this.notify('Press V to buy more planes');
+        return;
+      }
+    }
+    const plane = CITY_FLEET[index];
+    if (!plane) return;
+    if (!hangar.owned.includes(index)) {
+      if (!this.hangarOpen) {
+        this.notify('You do not own that plane - press V for the hangar');
+        return;
+      }
+      if (hangar.coins < plane.price) {
+        this.notify(`${plane.spec.name} costs ${plane.price} coins - you have ${hangar.coins}`);
+        return;
+      }
+      hangar.coins -= plane.price;
+      hangar.owned.push(index);
+      this.notify(`Bought the ${plane.spec.name}!`);
+    }
+    hangar.selected = index;
+    this.progress.saveHangar?.(hangar);
+    this.plane.setSpec(plane.spec);
+    this.restart();
+  }
+
+  get hangarState() {
+    if (!this.hangarOpen) return null;
+    const { coins, owned, selected } = this.hangar;
+    return {
+      coins,
+      planes: CITY_FLEET.map((p, i) => ({
+        name: p.spec.name, blurb: p.blurb, price: p.price, owned: owned.includes(i), selected: i === selected,
+      })),
+    };
   }
 
   toggleGear(): void {
@@ -226,12 +311,14 @@ export class Game {
   }
 
   togglePause(): void {
+    this.hangarOpen = false;
     this.paused = !this.paused;
     this.sounds.pause(this.paused);
   }
 
   /** Restart: replay the level, carry on from a safe landing, or else start over. */
   restart(): void {
+    this.hangarOpen = false;
     this.levelTime = 0;
     this.levelDone = false;
     if (this.levelIndex !== null) {

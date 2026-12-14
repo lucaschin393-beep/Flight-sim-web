@@ -1,7 +1,7 @@
 /** Browser entry point: canvases, keyboard, sound unlock and the animation loop. */
 import * as cfg from './config';
 import { Game } from './game';
-import type { Controls } from './game';
+import type { Controls, Hangar } from './game';
 import { Hud } from './hud';
 import { MAPS } from './maps';
 import { SceneView } from './sceneview';
@@ -18,6 +18,7 @@ const sounds = new Sounds();
 // Which levels are unlocked survives a reload. Storage can be unavailable (private windows).
 const PROGRESS_KEY = 'cityRunBeaten';
 const TUTORIAL_KEY = 'tutorialSeen';
+const HANGAR_KEY = 'cityHangar';
 const game = new Game(sounds, (text, seconds) => hud.notify(text, seconds), {
   load: () => {
     try {
@@ -35,6 +36,18 @@ const game = new Game(sounds, (text, seconds) => hud.notify(text, seconds), {
     try {
       localStorage.setItem(TUTORIAL_KEY, '1');
     } catch { /* it will be offered again next visit */ }
+  },
+  loadHangar: () => {
+    try {
+      return JSON.parse(localStorage.getItem(HANGAR_KEY) ?? 'null') as Hangar | null;
+    } catch {
+      return null;
+    }
+  },
+  saveHangar: (hangar) => {
+    try {
+      localStorage.setItem(HANGAR_KEY, JSON.stringify(hangar));
+    } catch { /* purchases just last until the page is closed */ }
   },
 });
 
@@ -95,6 +108,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyL') game.toggleCityRun();
   else if (e.code === 'Enter') game.nextLevel();
   else if (e.code === 'KeyT') game.toggleTutorial();
+  else if (e.code === 'KeyV') game.toggleHangar();
   else if (e.code === 'KeyM') hud.notify(sounds.toggleMute() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') game.toggleGear();
   else if (e.code === 'KeyC') game.selectAircraft('next');
@@ -146,6 +160,7 @@ function frame(now: number): void {
     flash: game.explosion ? game.explosion.flash : 0,
     level: game.levelState,
     tutorial: game.tutorialState,
+    hangar: game.hangarState,
   });
   requestAnimationFrame(frame);
 }

@@ -36,6 +36,7 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `P` | Change view (3rd person ⇄ 1st person) |
 | `T` | Skip / replay the free flight tutorial |
 | `L` | City Run levels on / off |
+| `V` | City Run hangar: buy and pick airliners |
 | `Enter` | Next level (after finishing one) |
 | `R` | Restart (after a safe landing: carry on from where you landed) |
 | `M` | Mute / unmute |
@@ -80,8 +81,17 @@ Crashing, touching down off the runway, leaving the zone or overshooting fails t
 
 There are five levels: First Flight (with an on-screen tutorial), Zig Zag, Up and Over, Financial
 District and The Gauntlet. Each one unlocks when you land the one before it; `N` cycles through the
-unlocked ones, and your progress is saved in the browser. The Skylark trainer and the Barnstormer are
-the easiest to fly here. Levels are defined in `src/levels.ts`.
+unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
+
+City Run is flown in airliners only. Landing a level earns coins (100 × the level number the first
+time, a quarter of that on replays). Press `V` for the hangar and `1`–`4` to buy or pick a plane:
+
+| Plane | Price | Character |
+|-------|-------|-----------|
+| Pigeon Commuter | free | Small and steady, but slow to turn |
+| Swift Regional Jet | 200 | Rolls and turns faster |
+| Meridian Jetliner | 500 | Agile, and can touch down faster |
+| Aurora Flagship | 1000 | Sharpest turns, easiest landings |
 
 ## How to fly
 
@@ -112,6 +122,7 @@ src/aircraft.ts      the four aircraft: handling, models, engine and wing data
 src/meshes.ts        low-poly shape builders and the four aircraft models
 src/maps.ts          the five maps and the land/water height field
 src/levels.ts        City Run level layouts and the city world
+src/fleet.ts         City Run airliners, prices and rewards
 src/cityview.ts      building window textures, runway beacons, flight-zone walls
 src/tutorial.ts      coaching for the first City Run level
 src/world.ts         runway, mountains, buildings, trees; collision queries

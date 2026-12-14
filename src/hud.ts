@@ -22,6 +22,7 @@ const HELP = [
   'P   change view      R   restart',
   'M   mute sound       H   hide help',
   'T   skip / replay the tutorial',
+  'V   City Run hangar (buy planes)',
 ];
 
 type Anchor = 'topleft' | 'topright' | 'midtop';
@@ -35,6 +36,7 @@ export interface Status {
 
 /** City Run progress, shown while a level is being flown. */
 export interface LevelState {
+  coins: number;
   number: number;
   count: number;
   name: string;
@@ -48,6 +50,11 @@ export interface LevelState {
   headroom: number; // metres to the ceiling
 }
 
+export interface HangarState {
+  coins: number;
+  planes: { name: string; blurb: string; price: number; owned: boolean; selected: boolean }[];
+}
+
 /** The numbers and flags the HUD shows each frame. */
 export interface HudState {
   plane: Plane;
@@ -59,6 +66,7 @@ export interface HudState {
   flash: number; // 0..1 white-out after an explosion
   level: LevelState | null;
   tutorial: { step: number; count: number; tip: string } | null;
+  hangar: HangarState | null;
 }
 
 const rgb = (c: RGB): string => `rgb(${c[0]},${c[1]},${c[2]})`;
@@ -142,7 +150,7 @@ export class Hud {
     const kmh = plane.speed * 3.6;
     this.text(`SPD ${pad(int(kmh), 3)} km/h    ALT ${pad(int(plane.altitude), 4)} m    HDG ${String(int(plane.headingDegrees)).padStart(3, '0')}    VS ${signed(plane.verticalSpeed)} m/s`, 16, 12, 'font');
     this.text(`View: ${s.viewName}  (P to change)`, w - 16, 12, 'font', INK, 'topright');
-    this.text(`${plane.spec.name}  (C to change)`, w - 16, 36, 'font', INK, 'topright');
+    this.text(`${plane.spec.name}  (${s.level ? 'V for hangar' : 'C to change'})`, w - 16, 36, 'font', INK, 'topright');
     if (s.level) this.levelPanel(s.level, s.status === null);
     else this.text(`Map: ${s.mapName}  (N to change)`, w - 16, 60, 'font', INK, 'topright');
 
@@ -186,7 +194,11 @@ export class Hud {
       this.tipBox(`TUTORIAL ${t.step}/${t.count}  -  press T to skip`, t.tip);
     }
 
-    if (s.paused) {
+    if (s.hangar) {
+      this.hangarPanel(s.hangar);
+      // messages ("not enough coins") go on top of the hangar
+      if (performance.now() < this.noticeUntil) this.text(this.notice, Math.floor(w / 2), h - 40, 'font', WARN, 'midtop');
+    } else if (s.paused) {
       c.fillStyle = `rgba(10,16,28,${120 / 255})`;
       c.fillRect(0, 0, w, h);
       this.text('PAUSED', Math.floor(w / 2), Math.floor(h / 2) - 40, 'big', INK, 'midtop');
@@ -202,6 +214,7 @@ export class Hud {
     const to = l.distance > 0 ? `${int(l.distance)} m to the runway` : 'Over the runway';
     this.text(`${to}  |  ${side}`, x, 108, 'small', INK, 'topright');
     this.text(`Time ${l.time.toFixed(1)} s`, x, 130, 'small', INK, 'topright');
+    this.text(`Coins: ${l.coins}`, x, 152, 'font', WARN, 'topright');
     if (!flying) return;
     if (l.tip) this.tipBox('TUTORIAL', l.tip);
     if (l.edge < 60) this.text('EDGE OF FLIGHT ZONE - turn back!', mid, 190, 'font', BAD, 'midtop');
@@ -217,6 +230,22 @@ export class Hud {
     c.fillRect(mid - half, y - 30, half * 2, 62);
     this.text(title, mid, y - 22, 'small', GOOD, 'midtop');
     this.text(tip, mid, y, 'font', INK, 'midtop');
+  }
+
+  private hangarPanel(h: HangarState): void {
+    const c = this.ctx, mid = Math.floor(this.w / 2), top = Math.floor(this.h / 2) - 190;
+    c.fillStyle = 'rgba(10,16,28,0.94)';
+    c.fillRect(0, 0, this.w, this.h);
+    this.text('HANGAR', mid, top, 'big', INK, 'midtop');
+    this.text(`You have ${h.coins} coins. Land levels to earn more.`, mid, top + 50, 'font', WARN, 'midtop');
+    h.planes.forEach((p, i) => {
+      const y = top + 100 + i * 56;
+      const state = p.selected ? 'FLYING' : p.owned ? 'owned' : `${p.price} coins`;
+      const color = p.selected ? GOOD : p.owned || h.coins >= p.price ? INK : 'rgb(140,148,164)';
+      this.text(`${i + 1}   ${p.name}  -  ${state}`, mid, y, 'font', color, 'midtop');
+      this.text(p.blurb, mid, y + 24, 'small', color, 'midtop');
+    });
+    this.text('Press 1-4 to fly or buy (restarts the level)   -   V to close', mid, top + 340, 'small', INK, 'midtop');
   }
 
   private gearIndicator(plane: Plane): void {

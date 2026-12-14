@@ -270,8 +270,8 @@ export function jetMesh(): Model {
   return { body, gear };
 }
 
-export function airlinerMesh(): Model {
-  const white: RGB = [240, 240, 244], blue: RGB = [40, 80, 170], grey: RGB = [206, 210, 218];
+export function airlinerMesh(blue: RGB = [40, 80, 170]): Model {
+  const white: RGB = [240, 240, 244], grey: RGB = [206, 210, 218];
   const dark: RGB = [44, 46, 52], glass: RGB = [40, 60, 90];
   const bodyColor: ColorFn = (k, i) => {
     if ([1, 2, 3].includes(i)) return white;

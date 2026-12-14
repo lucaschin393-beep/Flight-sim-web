@@ -1,6 +1,5 @@
 /** The three.js side of the game: builds and updates the 3D scene from the game state. */
 import * as THREE from 'three';
-import { AIRCRAFT } from './aircraft';
 import type { Aircraft } from './aircraft';
 import type { GameCamera } from './camera';
 import * as cfg from './config';
@@ -327,10 +326,8 @@ export class SceneView {
   }
 
   private updatePlane(plane: Plane, show: boolean): void {
-    for (const s of AIRCRAFT) {
-      const real = this.planeViews.get(s), shade = this.shadowViews.get(s);
-      if (real) real.group.visible = false;
-      if (shade) shade.group.visible = false;
+    for (const views of [this.planeViews, this.shadowViews]) {
+      for (const v of views.values()) v.group.visible = false;
     }
     if (!show) return;
     const view = this.viewFor(plane.spec, false);

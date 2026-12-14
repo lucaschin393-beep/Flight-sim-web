@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
+import { CITY_FLEET } from '../src/fleet';
 import { Game } from '../src/game';
-import type { Controls } from '../src/game';
+import type { Controls, Hangar } from '../src/game';
 import { LEVELS } from '../src/levels';
 import type { Sounds } from '../src/sound';
 import { clamp } from '../src/vec';
@@ -38,10 +39,12 @@ function play(game: Game, pilot: (g: Game) => Controls, seconds = 120): void {
 }
 
 describe('city run', () => {
-  LEVELS.forEach((level, i) => {
-    it(`level ${i + 1} (${level.name}) can be flown and landed`, () => {
-      const game = newGame();
+  CITY_FLEET.flatMap((plane, n) => LEVELS.map((level, i) => ({ plane, n, level, i }))).forEach(({ plane, n, level, i }) => {
+    it(`level ${i + 1} (${level.name}) can be flown and landed in the ${plane.spec.name}`, () => {
+      const hangar: Hangar = { coins: 0, owned: [0, n], selected: n };
+      const game = new Game(silent, () => {}, { load: () => i, save: () => {}, loadHangar: () => hangar });
       game.startLevel(i);
+      expect(game.plane.spec).toBe(plane.spec);
       play(game, autopilot);
       expect(game.status?.text, `stopped at ${game.plane.pos.map(Math.round)}`).toMatch(/Landed|complete/);
       expect(game.plane.wingLost).toBeNull();
@@ -123,10 +126,40 @@ describe('city run', () => {
     expect(game.levelState!.tip).toBeNull();
   });
 
-  it('keeps the chosen aircraft', () => {
+  it('flies airliners only, and gives the free flight plane back afterwards', () => {
     const game = newGame();
     game.selectAircraft(1);
     game.startLevel(0);
+    expect(game.plane.spec).toBe(CITY_FLEET[0].spec);
+    game.toggleCityRun();
     expect(game.plane.spec).toBe(AIRCRAFT[1]);
+  });
+
+  it('sells better planes for coins earned by landing, only from the hangar', () => {
+    let saved: Hangar | null = null;
+    const store = { load: () => 0, save: () => {}, loadHangar: () => saved, saveHangar: (h: Hangar) => { saved = structuredClone(h); } };
+    const game = new Game(silent, () => {}, store);
+    game.startLevel(0);
+    game.toggleHangar();
+    game.selectAircraft(1);
+    expect(game.plane.spec).toBe(CITY_FLEET[0].spec); // cannot afford it
+    game.toggleHangar();
+    play(game, autopilot);
+    expect(game.levelState!.coins).toBe(100);
+    game.restart();
+    play(game, autopilot);
+    expect(game.levelState!.coins).toBe(125); // replays pay less
+    game.nextLevel();
+    play(game, autopilot);
+    game.selectAircraft(1);
+    expect(game.plane.spec).toBe(CITY_FLEET[0].spec); // hangar closed
+    game.toggleHangar();
+    game.selectAircraft(1);
+    expect(game.plane.spec).toBe(CITY_FLEET[1].spec);
+    expect(game.hangarOpen).toBe(false);
+    expect(saved).toEqual({ coins: 125, owned: [0, 1], selected: 1 });
+    const later = new Game(silent, () => {}, store);
+    later.startLevel(0);
+    expect(later.plane.spec).toBe(CITY_FLEET[1].spec);
   });
 });
