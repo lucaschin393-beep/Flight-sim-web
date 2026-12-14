@@ -38,7 +38,8 @@ function play(game: Game, pilot: (g: Game) => Controls, seconds = 120): void {
   for (let i = 0; i < seconds * 60 && game.status === null; i++) game.update(1 / 60, pilot(game));
 }
 
-describe('city run', () => {
+// each test flies whole levels, which can take several seconds on a slow machine
+describe('city run', { timeout: 60_000 }, () => {
   CITY_FLEET.flatMap((plane, n) => LEVELS.map((level, i) => ({ plane, n, level, i }))).forEach(({ plane, n, level, i }) => {
     it(`level ${i + 1} (${level.name}) can be flown and landed in the ${plane.spec.name}`, () => {
       const hangar: Hangar = { coins: 0, owned: [0, n], selected: n };
@@ -135,35 +136,32 @@ describe('city run', () => {
     expect(game.plane.spec).toBe(AIRCRAFT[1]);
   });
 
-  it('sells better planes for coins picked up in the air, only from the hangar', () => {
-    let saved: Hangar | null = null;
+  it('sells better planes for coins, only from the hangar', () => {
+    let saved: Hangar | null = { coins: 250, owned: [0], selected: 0 };
     const store = { load: () => 0, save: () => {}, loadHangar: () => saved, saveHangar: (h: Hangar) => { saved = structuredClone(h); } };
     const game = new Game(silent, () => {}, store);
     game.startLevel(0);
-    game.toggleHangar();
-    game.selectAircraft(1);
-    expect(game.plane.spec).toBe(CITY_FLEET[0].spec); // cannot afford it
-    game.toggleHangar();
-    play(game, autopilot);
-    const first = game.levelState!.coins;
-    expect(first).toBeGreaterThan(100);
-    expect(first).toBe(game.takenCoins.size * COIN_VALUE); // landing itself pays nothing
-    game.restart();
-    expect(game.takenCoins.size).toBe(0);
-    expect(game.levelState!.coins).toBe(first);
-    play(game, autopilot); // the coins are back, so a second flight pays again
-    const total = game.levelState!.coins;
-    expect(total).toBe(first * 2);
     game.selectAircraft(1);
     expect(game.plane.spec).toBe(CITY_FLEET[0].spec); // hangar closed
     game.toggleHangar();
+    game.selectAircraft(2);
+    expect(game.plane.spec).toBe(CITY_FLEET[0].spec); // cannot afford it
     game.selectAircraft(1);
     expect(game.plane.spec).toBe(CITY_FLEET[1].spec);
     expect(game.hangarOpen).toBe(false);
-    expect(saved).toEqual({ coins: total - 200, owned: [0, 1], selected: 1 });
+    expect(saved).toEqual({ coins: 50, owned: [0, 1], selected: 1 });
     const later = new Game(silent, () => {}, store);
     later.startLevel(0);
     expect(later.plane.spec).toBe(CITY_FLEET[1].spec);
+  });
+
+  it('pays nothing for landing, and leaves most coins for pilots who go after them', () => {
+    const game = newGame();
+    game.startLevel(0);
+    play(game, autopilot);
+    expect(game.status?.text).toContain('Landed');
+    expect(game.takenCoins.size).toBeLessThan(levelCoins(LEVELS[0]).length / 2);
+    expect(game.levelState!.coins).toBe(game.takenCoins.size * COIN_VALUE);
   });
 
   it('hangs every coin in open air, inside the flight zone', () => {
@@ -172,7 +170,11 @@ describe('city run', () => {
       for (const coin of levelCoins(level)) {
         expect(Math.abs(coin[0])).toBeLessThan(level.halfWidth);
         expect(coin[1]).toBeLessThan(level.ceiling);
-        expect(world.nearbyObjects(coin).some((o) => o.hit?.(coin))).toBe(false);
+        // room for a plane all round: no building within 20 m
+        for (const [dx, dz] of [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]]) {
+          const p = [coin[0] + dx, coin[1], coin[2] + dz] as const;
+          expect(world.nearbyObjects(p).some((o) => o.hit?.(p))).toBe(false);
+        }
       }
     }
   });

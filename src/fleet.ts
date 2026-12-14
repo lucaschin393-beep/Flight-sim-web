@@ -60,6 +60,6 @@ export const CITY_FLEET: readonly CityPlane[] = [
   },
 ];
 
-/** What one gold coin in the air is worth, and how close (beyond the plane's reach) takes it. */
+/** What one gold coin in the air is worth, and its size: the plane takes it from half its reach away. */
 export const COIN_VALUE = 20;
-export const COIN_RADIUS = 5;
+export const COIN_RADIUS = 4;

@@ -73,20 +73,28 @@ export const LEVELS: readonly Level[] = [
   },
 ];
 
-/** Where the gold coins hang: along the way through each level, from the start to the runway. */
+const COIN_CLEARANCE = 22; // metres from a gap's side to the coin in it: a wing only just fits
+
+/**
+ * Where the gold coins hang, from the start to the runway. They are deliberately off the easy line:
+ * near alternate sides of the gaps, and alternately high and low.
+ */
 export function levelCoins(level: Level): Vec3[] {
   const way: Vec3[] = level.rows.map((row, i) => {
-    if ('gap' in row) return [row.gap, 80, row.z];
+    const side = i % 2 ? -1 : 1;
+    if ('gap' in row) return [row.gap + side * (row.width / 2 - COIN_CLEARANCE), i % 2 ? 50 : 125, row.z];
     const next = level.rows.slice(i).find((r) => 'gap' in r);
-    return [next && 'gap' in next ? next.gap : 0, row.over + 40, row.z];
+    return [(next && 'gap' in next ? next.gap : 0) + side * 60, row.over + 25, row.z];
   });
-  const between = (a: Vec3, b: Vec3, t: number) => a.map((v, i) => v + (b[i] - v) * t) as unknown as Vec3;
+  /** A point part of the way from a to b, pushed `dx` sideways and `dy` up or down. */
+  const between = (a: Vec3, b: Vec3, t: number, dx: number, dy: number): Vec3 =>
+    [a[0] + (b[0] - a[0]) * t + dx, a[1] + (b[1] - a[1]) * t + dy, a[2] + (b[2] - a[2]) * t];
   const last = way[way.length - 1];
   const down: Vec3 = [level.runway.x, 0, level.runway.z];
   return [
-    between(level.start, way[0], 0.4), between(level.start, way[0], 0.7),
-    ...way.flatMap((p, i) => (i ? [between(way[i - 1], p, 0.5), p] : [p])),
-    between(last, down, 0.3), between(last, down, 0.6),
+    between(level.start, way[0], 0.4, -45, 15), between(level.start, way[0], 0.7, 45, -15),
+    ...way.flatMap((p, i) => (i ? [between(way[i - 1], p, 0.5, i % 2 ? 50 : -50, i % 2 ? 35 : -25), p] : [p])),
+    between(last, down, 0.3, -40, 0), between(last, down, 0.6, 30, 0),
   ];
 }
 

@@ -194,7 +194,7 @@ export class Game {
   /** Take any coin the plane touched during this frame's movement. It is banked at once. */
   private collectCoins(prev: Vec3): void {
     if (!(this.world instanceof CityWorld)) return;
-    const pos = this.plane.pos, reach = COIN_RADIUS + this.plane.spec.boundingRadius;
+    const pos = this.plane.pos, reach = COIN_RADIUS + this.plane.spec.boundingRadius / 2;
     const step = sub(pos, prev), stepSq = dot(step, step);
     this.world.coins.forEach((coin, i) => {
       if (this.takenCoins.has(i)) return;
