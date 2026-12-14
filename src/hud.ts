@@ -17,6 +17,7 @@ const HELP = [
   'B (hold)   air brake - slows you down',
   'C or 1-4   change aircraft',
   'N or F1-F5   change map',
+  'L   City Run levels on / off (N skips a level)',
   'Space or Esc   pause / resume',
   'P   change view      R   restart',
   'M   mute sound       H   hide help',
@@ -27,6 +28,22 @@ type Anchor = 'topleft' | 'topright' | 'midtop';
 export interface Status {
   text: string;
   color: RGB;
+  /** Replaces the usual "press R" line. */
+  hint?: string;
+}
+
+/** City Run progress, shown while a level is being flown. */
+export interface LevelState {
+  number: number;
+  count: number;
+  name: string;
+  destination: string;
+  time: number;
+  distance: number; // metres north to the ring
+  offset: number; // metres the ring is to the right (negative = left)
+  climb: number; // metres the ring is above (negative = below)
+  edge: number; // metres to the nearest side wall
+  headroom: number; // metres to the ceiling
 }
 
 /** The numbers and flags the HUD shows each frame. */
@@ -38,6 +55,7 @@ export interface HudState {
   paused: boolean;
   firstPerson: boolean;
   flash: number; // 0..1 white-out after an explosion
+  level: LevelState | null;
 }
 
 const rgb = (c: RGB): string => `rgb(${c[0]},${c[1]},${c[2]})`;
@@ -122,7 +140,8 @@ export class Hud {
     this.text(`SPD ${pad(int(kmh), 3)} km/h    ALT ${pad(int(plane.altitude), 4)} m    HDG ${String(int(plane.headingDegrees)).padStart(3, '0')}    VS ${signed(plane.verticalSpeed)} m/s`, 16, 12, 'font');
     this.text(`View: ${s.viewName}  (P to change)`, w - 16, 12, 'font', INK, 'topright');
     this.text(`${plane.spec.name}  (C to change)`, w - 16, 36, 'font', INK, 'topright');
-    if (s.mapName) this.text(`Map: ${s.mapName}  (N to change)`, w - 16, 60, 'font', INK, 'topright');
+    if (s.level) this.levelPanel(s.level, s.status === null);
+    else this.text(`Map: ${s.mapName}  (N to change)`, w - 16, 60, 'font', INK, 'topright');
 
     // throttle bar
     const bx = 16, by = h - 40, bw = 200, bh = 16;
@@ -140,7 +159,9 @@ export class Hud {
       this.text(`ON GROUND  Shift = throttle, A/D steer, B brakes; pull back (S) above ${int(plane.spec.rotateSpeed * 3.6)} km/h`,
         Math.floor(w / 2), h - 100, 'font', WARN, 'midtop');
     }
-    if (plane.gearDown && !plane.onGround) {
+    if (s.level) {
+      // no landing in a City Run
+    } else if (plane.gearDown && !plane.onGround) {
       this.landingPanel(plane);
     } else if (!plane.onGround && plane.altitude < 150 && plane.speed < plane.spec.landSpeed * 1.8) {
       this.text('LANDING GEAR UP - press G', 16, h - 168, 'font', WARN);
@@ -153,7 +174,8 @@ export class Hud {
 
     if (s.status) {
       this.text(s.status.text, Math.floor(w / 2), Math.floor(h / 2) - 40, 'big', rgb(s.status.color), 'midtop');
-      const again = s.status.text.startsWith('Landed') ? 'Press R to take off from here' : 'Press R to fly again';
+      const again = s.status.hint
+        ?? (s.status.text.startsWith('Landed') ? 'Press R to take off from here' : 'Press R to fly again');
       this.text(again, Math.floor(w / 2), Math.floor(h / 2) + 20, 'font', INK, 'midtop');
     }
 
@@ -163,6 +185,19 @@ export class Hud {
       this.text('PAUSED', Math.floor(w / 2), Math.floor(h / 2) - 40, 'big', INK, 'midtop');
       this.text('Press Space to resume', Math.floor(w / 2), Math.floor(h / 2) + 20, 'font', INK, 'midtop');
     }
+  }
+
+  private levelPanel(l: LevelState, flying: boolean): void {
+    const x = this.w - 16, mid = Math.floor(this.w / 2);
+    this.text(`Level ${l.number}/${l.count}: ${l.name}  (L to leave)`, x, 60, 'font', INK, 'topright');
+    this.text(`Destination: ${l.destination}`, x, 84, 'font', GOOD, 'topright');
+    const side = Math.abs(l.offset) < 15 ? 'ahead' : `${int(Math.abs(l.offset))} m ${l.offset > 0 ? 'right' : 'left'}`;
+    const climb = Math.abs(l.climb) < 15 ? 'level' : `${int(Math.abs(l.climb))} m ${l.climb > 0 ? 'up' : 'down'}`;
+    this.text(`${int(Math.max(l.distance, 0))} m to go  |  ${side}, ${climb}`, x, 108, 'small', INK, 'topright');
+    this.text(`Time ${l.time.toFixed(1)} s`, x, 130, 'small', INK, 'topright');
+    if (!flying) return;
+    if (l.edge < 60) this.text('EDGE OF FLIGHT ZONE - turn back!', mid, 190, 'font', BAD, 'midtop');
+    if (l.headroom < 35) this.text('TOO HIGH - nose down!', mid, 214, 'font', BAD, 'midtop');
   }
 
   private gearIndicator(plane: Plane): void {

@@ -3,7 +3,8 @@ import { AIRCRAFT } from './aircraft';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
 import * as cfg from './config';
 import { Explosion, LINGER, Piece, SMOULDER } from './explosion';
-import type { Status } from './hud';
+import type { LevelState, Status } from './hud';
+import { CityWorld, LEVELS } from './levels';
 import { MAPS } from './maps';
 import { Plane } from './plane';
 import { Rng } from './rng';
@@ -42,10 +43,15 @@ export class Game {
   paused = false;
   explosion: Explosion | null = null;
   wingPieces: Piece[] = [];
+  /** City Run level being flown, or null in free flight. */
+  levelIndex: number | null = null;
+  private levelTime = 0;
+  private levelDone = false;
+  private nextUnbeaten = 0;
   private crashInWater = false;
   private landedAt: { pos: Vec3; yaw: number } | null = null;
 
-  constructor(private readonly sounds: Sounds, private readonly notify: (text: string) => void) {}
+  constructor(private readonly sounds: Sounds, private readonly notify: (text: string, seconds?: number) => void) {}
 
   get view() {
     return VIEWS[this.viewIndex];
@@ -60,16 +66,65 @@ export class Game {
   switchMap(index: number): void {
     this.mapIndex = ((index % MAPS.length) + MAPS.length) % MAPS.length;
     this.world = new World(undefined, MAPS[this.mapIndex]);
-    this.plane.reset();
-    this.camera.snapNextUpdate();
-    this.status = null;
-    this.paused = false;
-    this.explosion = null;
-    this.wingPieces = [];
+    this.levelIndex = null;
     this.landedAt = null;
-    this.crashInWater = false;
-    this.sounds.stop();
+    this.restart();
     this.notify(`Map: ${this.world.map.name}`);
+  }
+
+  // -- City Run -----------------------------------------------------------
+  startLevel(index: number): void {
+    this.levelIndex = ((index % LEVELS.length) + LEVELS.length) % LEVELS.length;
+    this.world = new CityWorld(LEVELS[this.levelIndex]);
+    this.landedAt = null;
+    this.restart();
+    this.notify(`Level ${this.levelIndex + 1}: fly to ${LEVELS[this.levelIndex].destination}`, 4);
+  }
+
+  /** Enter City Run at the first level not yet beaten, or go back to free flight. */
+  toggleCityRun(): void {
+    if (this.levelIndex === null) this.startLevel(this.nextUnbeaten);
+    else this.switchMap(this.mapIndex);
+  }
+
+  /** Enter after finishing a level: on to the next one. */
+  nextLevel(): void {
+    if (this.levelIndex !== null && this.levelDone) this.startLevel(this.levelIndex + 1);
+  }
+
+  get levelState(): LevelState | null {
+    if (this.levelIndex === null) return null;
+    const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
+    return {
+      number: this.levelIndex + 1, count: LEVELS.length, name: level.name, destination: level.destination,
+      time: this.levelTime, distance: level.goal[2] - z, offset: level.goal[0] - x, climb: level.goal[1] - y,
+      edge: level.halfWidth - Math.abs(x), headroom: level.ceiling - y,
+    };
+  }
+
+  /** Did this frame's movement finish or fail the level? */
+  private checkLevel(prev: Vec3): void {
+    if (this.levelIndex === null) return;
+    const level = LEVELS[this.levelIndex], pos = this.plane.pos;
+    const [gx, gy, gz] = level.goal;
+    const retry = 'Press R to try again';
+    if (prev[2] < gz && pos[2] >= gz) {
+      const t = (gz - prev[2]) / (pos[2] - prev[2]);
+      const miss = Math.hypot(prev[0] + (pos[0] - prev[0]) * t - gx, prev[1] + (pos[1] - prev[1]) * t - gy);
+      if (miss <= level.goalRadius) {
+        const last = this.levelIndex === LEVELS.length - 1;
+        this.levelDone = true;
+        this.nextUnbeaten = (this.levelIndex + 1) % LEVELS.length;
+        this.status = {
+          text: last ? 'All levels complete!' : `Reached ${level.destination}!`, color: GREEN,
+          hint: `${this.levelTime.toFixed(1)} s  -  Enter for ${last ? 'level 1' : 'the next level'}, R to replay`,
+        };
+      } else {
+        this.status = { text: 'Missed the destination!', color: RED, hint: retry };
+      }
+    } else if (Math.abs(pos[0]) > level.halfWidth || pos[1] > level.ceiling || pos[2] < level.start[2] - 200) {
+      this.status = { text: 'Out of the flight zone!', color: RED, hint: retry };
+    }
   }
 
   cycleView(): void {
@@ -95,9 +150,13 @@ export class Game {
     this.sounds.pause(this.paused);
   }
 
-  /** Restart: after a safe landing carry on from where you touched down, otherwise start over. */
+  /** Restart: replay the level, carry on from a safe landing, or else start over. */
   restart(): void {
-    if (this.landedAt && this.status && this.status.text.startsWith('Landed')) {
+    this.levelTime = 0;
+    this.levelDone = false;
+    if (this.levelIndex !== null) {
+      this.plane.startAt(LEVELS[this.levelIndex].start);
+    } else if (this.landedAt && this.status && this.status.text.startsWith('Landed')) {
       this.plane.resetAt(this.landedAt.pos, this.landedAt.yaw);
     } else {
       this.plane.reset();
@@ -117,6 +176,7 @@ export class Game {
     if (this.status === null && !this.paused) {
       const prevPos = plane.pos;
       plane.update(dt, input.pitch, input.roll, input.throttle, input.brake);
+      if (this.levelIndex !== null) this.levelTime += dt;
 
       const hits = world.hitIndices(plane, prevPos);
       let outcome = hits.size ? plane.collisionResult(hits) : null;
@@ -136,6 +196,8 @@ export class Game {
       } else if (inWater && touching) {
         this.status = { text: 'CRASHED - hit the water!', color: RED };
         this.crashInWater = true;
+      } else if (this.levelIndex !== null && touching) {
+        this.status = { text: 'CRASHED!', color: RED };
       } else if (!plane.onGround && plane.altitude <= plane.spec.groundClearance) {
         this.status = landingStatus(plane);
         if (!this.status.text.startsWith('CRASHED')) {
@@ -144,6 +206,7 @@ export class Game {
           sounds.touchdown(-plane.verticalSpeed);
         }
       }
+      if (this.status === null) this.checkLevel(prevPos);
     }
 
     if (this.explosion === null && this.status && this.status.text.startsWith('CRASHED')) {

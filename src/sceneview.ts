@@ -5,6 +5,7 @@ import type { Aircraft } from './aircraft';
 import type { GameCamera } from './camera';
 import * as cfg from './config';
 import type { Explosion, Piece } from './explosion';
+import { facadeGeometries, facadeMaterials, LevelMarkers } from './cityview';
 import { particleLook } from './explosion';
 import { polysToGeometry, setFrame, toThree } from './geometry';
 import type { GameMap } from './maps';
@@ -138,11 +139,14 @@ function circleTexture(): THREE.Texture {
 interface ChunkView {
   terrain: THREE.Group;
   objects: THREE.Mesh | null;
+  facades: THREE.Mesh[];
 }
 
 export class SceneView {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly facadeMaterials = facadeMaterials();
+  private readonly markers = new LevelMarkers(this.scene);
   private readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 40000);
   private readonly sky: THREE.Mesh;
   private readonly farGround: THREE.Mesh;
@@ -229,6 +233,7 @@ export class SceneView {
     for (const key of [...this.chunks.keys()]) this.removeChunk(key);
     this.runwayMesh.geometry.dispose();
     this.runwayMesh.geometry = polysToGeometry(world.runway, false);
+    this.markers.set(world);
   }
 
   private paintSky(m: GameMap): void {
@@ -253,6 +258,10 @@ export class SceneView {
     if (chunk.objects) chunk.objects.geometry.dispose();
     this.chunkRoot.remove(chunk.terrain);
     if (chunk.objects) this.chunkRoot.remove(chunk.objects);
+    for (const mesh of chunk.facades) {
+      mesh.geometry.dispose();
+      this.chunkRoot.remove(mesh);
+    }
     this.chunks.delete(key);
   }
 
@@ -289,11 +298,15 @@ export class SceneView {
         wanted.add(key);
         if (this.chunks.has(key)) continue;
         const terrain = this.buildTerrain(world, cx, cz);
-        const polys = world.chunk(cx, cz).flatMap((o) => o.polys);
+        const contents = world.chunk(cx, cz);
+        const polys = contents.flatMap((o) => o.polys);
+        const facades = facadeGeometries(contents.flatMap((o) => o.facade ?? []))
+          .map(([style, geo]) => new THREE.Mesh(geo, this.facadeMaterials[style]));
+        if (facades.length) this.chunkRoot.add(...facades);
         const objects = polys.length ? new THREE.Mesh(polysToGeometry(polys), this.litMaterial) : null;
         this.chunkRoot.add(terrain);
         if (objects) this.chunkRoot.add(objects);
-        this.chunks.set(key, { terrain, objects });
+        this.chunks.set(key, { terrain, objects, facades });
       }
     }
     for (const key of [...this.chunks.keys()]) if (!wanted.has(key)) this.removeChunk(key);
@@ -396,6 +409,7 @@ export class SceneView {
     this.syncChunks(f.world, camPos[0], camPos[2]);
     this.waterMaterial.color.setScalar(1 + 0.04 * Math.sin(f.time * 0.9));
 
+    this.markers.animate(f.time);
     this.updatePlane(f.plane, f.drawPlane && !f.wrecked);
     const pieces = [...(f.explosion ? f.explosion.pieces : []), ...f.wingPieces];
     this.updatePieces(pieces);

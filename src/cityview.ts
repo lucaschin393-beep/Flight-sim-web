@@ -1,0 +1,132 @@
+/** three.js extras for buildings and City Run: window textures, the destination ring, zone walls. */
+import * as THREE from 'three';
+import { CityWorld } from './levels';
+import { Rng } from './rng';
+import { BUILDING_COLORS } from './world';
+import type { Facade, World } from './world';
+
+const BAY = 4.0; // metres per window across
+const FLOOR = 3.5; // metres per storey
+const TILES = 16; // windows across and storeys up in one texture
+
+/** One texture per building colour: two glass curtain walls and two masonry styles. */
+function facadeTexture(style: number): THREE.Texture {
+  const cell = 32;
+  const c = document.createElement('canvas');
+  c.width = c.height = cell * TILES;
+  const g = c.getContext('2d')!;
+  const rng = new Rng(style + 1);
+  const [r, gr, b] = BUILDING_COLORS[style];
+  g.fillStyle = `rgb(${r},${gr},${b})`;
+  g.fillRect(0, 0, c.width, c.height);
+  const glass = style === 0 || style === 2;
+  for (let row = 0; row < TILES; row++) {
+    for (let col = 0; col < TILES; col++) {
+      const x = col * cell, y = row * cell;
+      const [wx, wy, ww, wh] = glass ? [2, 5, cell - 4, cell - 8] : [8, 7, cell - 16, cell - 13];
+      const lit = rng.random() < 0.13;
+      const shade = rng.uniform(-18, 18);
+      const pane = g.createLinearGradient(x, y + wy, x, y + wy + wh);
+      pane.addColorStop(0, lit ? 'rgb(255,226,150)' : `rgb(${92 + shade},${132 + shade},${170 + shade})`);
+      pane.addColorStop(1, lit ? 'rgb(236,184,96)' : `rgb(${36 + shade},${54 + shade},${78 + shade})`);
+      g.fillStyle = pane;
+      g.fillRect(x + wx, y + wy, ww, wh);
+      if (!glass) { // sill and centre mullion
+        g.fillStyle = 'rgba(255,255,255,0.55)';
+        g.fillRect(x + wx - 2, y + wy + wh, ww + 4, 3);
+        g.fillRect(x + wx + ww / 2 - 1, y + wy, 2, wh);
+      }
+    }
+    g.fillStyle = 'rgba(0,0,0,0.22)'; // floor line
+    g.fillRect(0, row * cell, c.width, 2);
+  }
+  const texture = new THREE.CanvasTexture(c);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+export function facadeMaterials(): THREE.MeshLambertMaterial[] {
+  return BUILDING_COLORS.map((_, i) => new THREE.MeshLambertMaterial({ map: facadeTexture(i), vertexColors: true }));
+}
+
+/** The four walls of each building, merged per texture style. */
+export function facadeGeometries(list: readonly Facade[]): [number, THREE.BufferGeometry][] {
+  const byStyle = new Map<number, { pos: number[]; nor: number[]; uv: number[]; col: number[] }>();
+  for (const f of list) {
+    let d = byStyle.get(f.style);
+    if (!d) byStyle.set(f.style, d = { pos: [], nor: [], uv: [], col: [] });
+    const x0 = f.x - f.sx / 2, x1 = f.x + f.sx / 2;
+    const z0 = -(f.z - f.sz / 2), z1 = -(f.z + f.sz / 2); // three.js looks down -z
+    // Each wall: the bottom corners (left to right as seen from outside) and the outward normal.
+    const walls: [number, number, number, number, number, number][] = [
+      [x0, z0, x1, z0, 0, 1], [x1, z1, x0, z1, 0, -1], [x1, z0, x1, z1, 1, 0], [x0, z1, x0, z0, -1, 0],
+    ];
+    for (const [ax, az, bx, bz, nx, nz] of walls) {
+      const u = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / BAY)) / TILES;
+      const v = Math.max(1, Math.round(f.h / FLOOR)) / TILES;
+      const corner = [[ax, 0, az, 0, 0], [bx, 0, bz, u, 0], [bx, f.h, bz, u, v], [ax, f.h, az, 0, v]];
+      for (const i of [0, 1, 2, 0, 2, 3]) {
+        const [x, y, z, cu, cv] = corner[i];
+        d.pos.push(x, y, z);
+        d.nor.push(nx, 0, nz);
+        d.uv.push(cu, cv);
+        const shade = y === 0 ? 0.7 : 1; // darker toward the street
+        d.col.push(shade, shade, shade);
+      }
+    }
+  }
+  return [...byStyle].map(([style, d]) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(d.col, 3));
+    geo.computeBoundingSphere();
+    return [style, geo];
+  });
+}
+
+/** The destination ring, its light beam and the see-through walls of the flight zone. */
+export class LevelMarkers {
+  private readonly root = new THREE.Group();
+  private ring: THREE.Mesh | null = null;
+
+  constructor(scene: THREE.Scene) {
+    scene.add(this.root);
+  }
+
+  set(world: World): void {
+    for (const o of this.root.children as THREE.Mesh[]) {
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    }
+    this.root.clear();
+    this.ring = null;
+    if (!(world instanceof CityWorld)) return;
+    const { goal: [gx, gy, gz], goalRadius, halfWidth, ceiling } = world.level;
+    const add = (geo: THREE.BufferGeometry, color: number, opacity: number) => {
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide, fog: false }));
+      this.root.add(mesh);
+      return mesh;
+    };
+    this.ring = add(new THREE.TorusGeometry(goalRadius, 3, 12, 48), 0x4dffa0, 1);
+    this.ring.position.set(gx, gy, -gz);
+    add(new THREE.CylinderGeometry(4, 4, 900, 12, 1, true), 0x4dffa0, 0.3).position.set(gx, gy + goalRadius + 450, -gz);
+    // Walls: a faint pane with bright rails every 55 m up to the ceiling.
+    const length = gz + 400;
+    for (const x of [-halfWidth, halfWidth]) {
+      const pane = add(new THREE.PlaneGeometry(length, ceiling), 0xff7a3c, 0.1);
+      pane.rotation.y = Math.PI / 2;
+      pane.position.set(x, ceiling / 2, -(length / 2 - 200));
+      for (let y = 55; y <= ceiling; y += 55) {
+        add(new THREE.BoxGeometry(0.8, 0.8, length), 0xff7a3c, 0.5).position.set(x, Math.min(y, ceiling), pane.position.z);
+      }
+    }
+  }
+
+  animate(time: number): void {
+    this.ring?.scale.setScalar(1 + 0.04 * Math.sin(time * 4));
+  }
+}

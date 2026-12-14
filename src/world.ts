@@ -17,6 +17,17 @@ export interface Obj {
   center: Vec3;
   radius: number;
   hit?: (p: Vec3) => boolean;
+  /** Set on buildings: the walls, drawn with a window texture (`polys` is then just the roof). */
+  facade?: Facade;
+}
+
+export interface Facade {
+  x: number;
+  z: number;
+  sx: number;
+  sz: number;
+  h: number;
+  style: number; // index into BUILDING_COLORS
 }
 
 /** Flat ground decals (the runway and its centre line): unlit polygons. */
@@ -51,18 +62,34 @@ function mountain(rng: Rng, x: number, z: number, rock: readonly [RGB, RGB], cap
   };
 }
 
-const BUILDING_COLORS: RGB[] = [[170, 170, 176], [196, 180, 150], [150, 160, 175], [180, 120, 110]];
+export const BUILDING_COLORS: RGB[] = [[170, 170, 176], [196, 180, 150], [150, 160, 175], [180, 120, 110]];
 
-function building(rng: Rng, x: number, z: number): Obj {
-  const sx = rng.uniform(20, 60), sz = rng.uniform(20, 60);
-  const h = rng.uniform(25, 140);
-  const color = rng.choice(BUILDING_COLORS);
+/** Roof slab and the plant on top of a building (the walls come from the facade texture). */
+function roofPolys(x: number, z: number, sx: number, sz: number, h: number, color: RGB): Poly[] {
+  const dark = color.map((c) => Math.round(c * 0.6)) as unknown as RGB;
+  const out = [
+    ...box(x, h + 0.4, z, sx * 1.04, 0.8, sz * 1.04, dark),
+    ...box(x - sx * 0.2, h + 2.3, z + sz * 0.15, sx * 0.25, 3, sz * 0.3, [128, 130, 136]),
+    ...box(x + sx * 0.22, h + 1.6, z - sz * 0.2, sx * 0.18, 1.6, sz * 0.18, [150, 152, 158]),
+  ];
+  if (h > 100) out.push(...box(x, h + 6, z, 1.2, 11, 1.2, [200, 70, 60]));
+  return out;
+}
+
+export function makeBuilding(x: number, z: number, sx: number, sz: number, h: number, color: RGB): Obj {
   return {
-    polys: box(x, h / 2, z, sx, h, sz, color),
+    polys: roofPolys(x, z, sx, sz, h, color),
+    facade: { x, z, sx, sz, h, style: Math.max(0, BUILDING_COLORS.indexOf(color)) },
     center: [x, h / 2, z],
     radius: Math.hypot(sx, sz, h),
     hit: (p) => Math.abs(p[0] - x) < sx / 2 && Math.abs(p[2] - z) < sz / 2 && p[1] < h,
   };
+}
+
+function building(rng: Rng, x: number, z: number): Obj {
+  const sx = rng.uniform(20, 60), sz = rng.uniform(20, 60);
+  const h = rng.uniform(25, 140);
+  return makeBuilding(x, z, sx, sz, h, rng.choice(BUILDING_COLORS));
 }
 
 function tree(rng: Rng, x: number, z: number, tint: readonly [number, number, number]): Obj {
@@ -96,7 +123,7 @@ export class World {
     return this.map.waterAt(x, z);
   }
 
-  private generate(cx: number, cz: number): Obj[] {
+  protected generate(cx: number, cz: number): Obj[] {
     const rng = new Rng(hashSeed(this.seed, cx, cz));
     const x0 = cx * CHUNK, z0 = cz * CHUNK;
     const m = this.map;

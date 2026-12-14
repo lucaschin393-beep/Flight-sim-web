@@ -34,6 +34,8 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `N` (or `F1`–`F5`) | Change map |
 | `Space` / `Esc` | Pause / resume |
 | `P` | Change view (3rd person ⇄ 1st person) |
+| `L` | City Run levels on / off |
+| `Enter` | Next level (after finishing one) |
 | `R` | Restart (after a safe landing: carry on from where you landed) |
 | `M` | Mute / unmute |
 | `H` | Show / hide the help text |
@@ -63,6 +65,15 @@ Set `INVERT_PITCH` in `src/config.ts` if you prefer `W` = climb.
 Switching maps restarts you at the runway (always on dry land) in the same aircraft.
 Land, water and shores are generated from a seeded height field, so a map is the same every time.
 
+## City Run
+
+Press `L` to fly through a walled-in city to a destination ring. Find the gap in each row of towers,
+climb over the low blocks, and stay between the orange walls and under the ceiling. Hitting the
+ground or a building, leaving the zone or flying past the ring fails the level (`R` retries).
+`N` skips to the next level. There are five: First Flight, Zig Zag, Up and Over, Financial District
+and The Gauntlet. The Skylark trainer and the Barnstormer are the easiest to fly here.
+Levels are defined in `src/levels.ts`.
+
 ## How to fly
 
 - You start airborne over the start of the runway, heading north.
@@ -91,6 +102,8 @@ src/plane.ts         flight model, collision points, wing loss
 src/aircraft.ts      the four aircraft: handling, models, engine and wing data
 src/meshes.ts        low-poly shape builders and the four aircraft models
 src/maps.ts          the five maps and the land/water height field
+src/levels.ts        City Run level layouts and the city world
+src/cityview.ts      building window textures, destination ring, flight-zone walls
 src/world.ts         runway, mountains, buildings, trees; collision queries
 src/explosion.ts     crash simulation: particles, wreckage pieces, scorch, ripples
 src/camera.ts        chase and cockpit camera (game coordinates)

@@ -61,6 +61,12 @@ export class Plane {
     this.rollCmd = 0;
   }
 
+  /** Flying at `pos`, heading north (the start of a City Run level). */
+  startAt(pos: Vec3): void {
+    this.reset();
+    this.pos = pos;
+  }
+
   /** Parked on the ground at `pos`, facing `yaw`, ready to taxi and take off. */
   resetAt(pos: Vec3, yaw: number): void {
     this.reset();

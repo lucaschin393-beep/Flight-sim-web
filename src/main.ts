@@ -15,7 +15,7 @@ const scene = new SceneView(viewCanvas);
 const hudCtx = hudCanvas.getContext('2d')!;
 const hud = new Hud(hudCtx);
 const sounds = new Sounds();
-const game = new Game(sounds, (text) => hud.notify(text));
+const game = new Game(sounds, (text, seconds) => hud.notify(text, seconds));
 
 function resize(): void {
   const w = window.innerWidth, h = window.innerHeight;
@@ -61,7 +61,11 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyP') game.cycleView();
   else if (e.code === 'KeyH') hud.showHelp = !hud.showHelp;
   else if (e.code === 'KeyR') game.restart();
-  else if (e.code === 'KeyN') game.switchMap(game.mapIndex + 1);
+  else if (e.code === 'KeyN') {
+    if (game.levelIndex === null) game.switchMap(game.mapIndex + 1);
+    else game.startLevel(game.levelIndex + 1);
+  } else if (e.code === 'KeyL') game.toggleCityRun();
+  else if (e.code === 'Enter') game.nextLevel();
   else if (e.code === 'KeyM') hud.notify(sounds.toggleMute() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') game.toggleGear();
   else if (e.code === 'KeyC') game.selectAircraft('next');
@@ -111,6 +115,7 @@ function frame(now: number): void {
     paused: game.paused && started,
     firstPerson: game.firstPerson,
     flash: game.explosion ? game.explosion.flash : 0,
+    level: game.levelState,
   });
   requestAnimationFrame(frame);
 }

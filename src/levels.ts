@@ -1,0 +1,135 @@
+/**
+ * City Run: walled-in city levels. Dodge the towers and fly through the ring at the destination.
+ *
+ * A level is a corridor running north (+z) from the start, with side walls and a ceiling you may
+ * not cross. Rows of buildings block it: a `gap` row has one opening to fly through, and an `over`
+ * row is a low block right across the corridor that you have to climb over.
+ */
+import { GameMap } from './maps';
+import type { Poly } from './meshes';
+import { Rng, hashSeed } from './rng';
+import type { RGB, Vec3 } from './vec';
+import { BUILDING_COLORS, CHUNK, World, makeBuilding } from './world';
+import type { Obj } from './world';
+
+export type Row =
+  | { z: number; gap: number; width: number } // opening centred on x = gap
+  | { z: number; over: number }; // height of the block to clear
+
+export interface Level {
+  name: string;
+  destination: string;
+  halfWidth: number;
+  ceiling: number;
+  start: Vec3;
+  rows: readonly Row[];
+  /** Centre of the destination ring (it faces the start). */
+  goal: Vec3;
+  goalRadius: number;
+}
+
+const START: Vec3 = [0, 80, 0];
+
+export const LEVELS: readonly Level[] = [
+  {
+    name: 'First Flight', destination: 'Old Town Square', halfWidth: 200, ceiling: 220, start: START,
+    rows: [{ z: 500, gap: 0, width: 180 }, { z: 950, gap: 60, width: 170 },
+      { z: 1400, gap: -40, width: 170 }, { z: 1850, gap: 30, width: 160 }],
+    goal: [0, 80, 2300], goalRadius: 40,
+  },
+  {
+    name: 'Zig Zag', destination: 'Harbour Exchange', halfWidth: 220, ceiling: 220, start: START,
+    rows: [{ z: 500, gap: -60, width: 150 }, { z: 920, gap: 70, width: 140 }, { z: 1340, gap: -80, width: 140 },
+      { z: 1760, gap: 60, width: 130 }, { z: 2180, gap: -50, width: 130 }],
+    goal: [40, 90, 2620], goalRadius: 36,
+  },
+  {
+    name: 'Up and Over', destination: 'Sky Garden', halfWidth: 200, ceiling: 240, start: START,
+    rows: [{ z: 500, gap: 50, width: 140 }, { z: 950, over: 110 }, { z: 1450, gap: -60, width: 130 },
+      { z: 1900, over: 140 }, { z: 2400, gap: 40, width: 130 }],
+    goal: [-30, 150, 2850], goalRadius: 34,
+  },
+  {
+    name: 'Financial District', destination: 'Central Bank Plaza', halfWidth: 240, ceiling: 220, start: START,
+    rows: [{ z: 500, gap: 90, width: 120 }, { z: 930, gap: -70, width: 115 }, { z: 1360, gap: 60, width: 115 },
+      { z: 1790, gap: -100, width: 110 }, { z: 2220, gap: 30, width: 110 }, { z: 2650, gap: -60, width: 110 }],
+    goal: [50, 70, 3100], goalRadius: 30,
+  },
+  {
+    name: 'The Gauntlet', destination: 'Airport Gate', halfWidth: 220, ceiling: 230, start: START,
+    rows: [{ z: 500, gap: -70, width: 110 }, { z: 920, gap: 50, width: 105 }, { z: 1360, over: 120 },
+      { z: 1850, gap: -40, width: 100 }, { z: 2260, gap: 80, width: 100 }, { z: 2670, gap: -50, width: 95 },
+      { z: 3120, over: 130 }, { z: 3600, gap: 20, width: 95 }],
+    goal: [-40, 80, 4050], goalRadius: 28,
+  },
+];
+
+const CITY_MAP = new GameMap('City', 'Streets and towers.', 101, {
+  level: -99, land: [[104, 106, 112], [96, 98, 104]], far: [100, 104, 108],
+  skyTop: [64, 98, 160], horizon: [214, 206, 200], mountains: 0, buildings: [0, 0], trees: 0,
+});
+
+const DEPTH = 40; // north-south size of the row buildings
+
+/** The towers that make up one row. */
+function rowBuildings(level: Level, row: Row, rng: Rng): Obj[] {
+  const out: Obj[] = [];
+  /** Fill x0..x1 side by side, with no space a plane could slip through. */
+  const fill = (x0: number, x1: number, height: () => number) => {
+    const n = Math.max(1, Math.ceil((x1 - x0) / 60));
+    const w = (x1 - x0) / n;
+    for (let i = 0; i < n; i++) {
+      out.push(makeBuilding(x0 + (i + 0.5) * w, row.z, w, DEPTH, height(), rng.choice(BUILDING_COLORS)));
+    }
+  };
+  const hw = level.halfWidth;
+  if ('over' in row) {
+    fill(-hw, hw, () => row.over - rng.uniform(0, 15));
+  } else {
+    const tall = () => level.ceiling + rng.uniform(0, 80);
+    fill(-hw, row.gap - row.width / 2, tall);
+    fill(row.gap + row.width / 2, hw, tall);
+  }
+  return out;
+}
+
+/** Painted lines: the flight zone's edges and the centre of the avenue. */
+function streetPolys(level: Level): Poly[] {
+  const out: Poly[] = [];
+  const end = level.goal[2] + 200;
+  const strip = (x: number, half: number, z0: number, z1: number, color: RGB) => out.push({
+    verts: [[x - half, 0.1, z0], [x + half, 0.1, z0], [x + half, 0.1, z1], [x - half, 0.1, z1]], color, normal: null,
+  });
+  strip(-level.halfWidth, 3, -200, end, [255, 120, 60]);
+  strip(level.halfWidth, 3, -200, end, [255, 120, 60]);
+  for (let z = -160; z < end; z += 60) strip(0, 1.5, z, z + 30, [235, 215, 120]);
+  return out;
+}
+
+export class CityWorld extends World {
+  override readonly runway: Poly[];
+  private readonly rowObjects: Obj[];
+
+  constructor(readonly level: Level) {
+    super(CITY_MAP.seed + LEVELS.indexOf(level), CITY_MAP);
+    this.runway = streetPolys(level);
+    const rng = new Rng(this.seed);
+    this.rowObjects = level.rows.flatMap((row) => rowBuildings(level, row, rng));
+  }
+
+  /** The row towers in this chunk, plus skyline scenery outside the flight zone. */
+  protected override generate(cx: number, cz: number): Obj[] {
+    const x0 = cx * CHUNK, z0 = cz * CHUNK;
+    const inChunk = (o: Obj) => Math.floor(o.center[0] / CHUNK) === cx && Math.floor(o.center[2] / CHUNK) === cz;
+    const objs = this.rowObjects.filter(inChunk);
+    const rng = new Rng(hashSeed(this.seed, cx, cz));
+    const margin = this.level.halfWidth + 70;
+    for (let i = 0; i < 55; i++) {
+      const x = x0 + rng.uniform(0, CHUNK), z = z0 + rng.uniform(0, CHUNK);
+      const sx = rng.uniform(25, 60), sz = rng.uniform(25, 60), h = rng.uniform(25, 170);
+      const color = rng.choice(BUILDING_COLORS);
+      if (Math.abs(x) > margin) objs.push(makeBuilding(x, z, sx, sz, h, color));
+    }
+    return objs;
+  }
+}

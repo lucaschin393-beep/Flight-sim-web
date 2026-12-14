@@ -134,7 +134,7 @@ describe('world', () => {
 
   it('buildings are solid', () => {
     const w = new World();
-    const b = w.nearbyObjects([0, 0, 0]).find((o) => o.hit && o.polys.length === 6)!;
+    const b = w.nearbyObjects([0, 0, 0]).find((o) => o.facade)!;
     const [cx, cy, cz] = b.center;
     expect(b.hit!([cx, 1, cz])).toBe(true);
     expect(b.hit!([cx, cy * 2 + 50, cz])).toBe(false);
