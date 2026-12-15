@@ -1,6 +1,10 @@
 /** three.js extras for buildings and City Run: window textures, the runway beacons, zone walls. */
 import * as THREE from 'three';
 import { COIN_RADIUS } from './fleet';
+import { polysToGeometry, setFrame } from './geometry';
+import { trafficModel } from './traffic';
+import type { Traffic } from './traffic';
+import { eulerBasis } from './vec';
 import { CityWorld, STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
 import { Rng } from './rng';
 import { BUILDING_COLORS } from './world';
@@ -101,19 +105,22 @@ export class LevelMarkers {
   private readonly root = new THREE.Group();
   private beams: THREE.Mesh[] = [];
   private coins: THREE.Mesh[] = [];
+  private traffic = new Map<number, THREE.Mesh>();
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
   }
 
   set(world: World): void {
-    for (const o of this.root.children as THREE.Mesh[]) {
+    this.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
       for (const m of [o.material].flat()) m.dispose();
-    }
+    });
     this.root.clear();
     this.beams = [];
     this.coins = [];
+    this.traffic.clear();
     if (!(world instanceof CityWorld)) return;
     const { runway, halfWidth, ceiling } = world.level;
     const wall = world.night ? 0x37d8ff : 0xff7a3c;
@@ -150,7 +157,34 @@ export class LevelMarkers {
     }
   }
 
-  animate(time: number, taken: ReadonlySet<number>): void {
+  private trafficMesh(): THREE.Mesh {
+    // The airliner, plus lights that show from far off at night (unlit, so they never dim).
+    const geo = polysToGeometry(trafficModel().body);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x333333 }));
+    for (const [x, color] of [[-8.5, 0xff3030], [8.5, 0x30ff60], [0, 0xffffff]]) {
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), new THREE.MeshBasicMaterial({ color, fog: false }));
+      light.position.set(x, x ? 0 : 0.5, x ? 1 : -9); // local z is mirrored: -9 is the nose
+      mesh.add(light);
+    }
+    mesh.frustumCulled = false;
+    this.root.add(mesh);
+    return mesh;
+  }
+
+  private moveTraffic(traffic: readonly Traffic[]): void {
+    for (const mesh of this.traffic.values()) mesh.visible = false;
+    for (const t of traffic) {
+      let mesh = this.traffic.get(t.id);
+      if (!mesh) this.traffic.set(t.id, mesh = this.trafficMesh());
+      const [hx, hy, hz] = t.heading;
+      const [fwd, right, up] = eulerBasis(Math.atan2(hx, hz), Math.atan2(hy, Math.hypot(hx, hz)), 0);
+      setFrame(mesh, t.pos, right, up, fwd);
+      mesh.visible = true;
+    }
+  }
+
+  animate(time: number, taken: ReadonlySet<number>, traffic: readonly Traffic[]): void {
+    this.moveTraffic(traffic);
     this.coins.forEach((coin, i) => {
       coin.visible = !taken.has(i);
       coin.rotation.y = time * 3 + i;

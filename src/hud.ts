@@ -38,6 +38,7 @@ export interface Status {
 /** City Run progress, shown while a level is being flown. */
 export interface LevelState {
   coins: number;
+  warning: number | null; // metres to oncoming traffic on your line
   taken: number; // gold coins picked up on this flight
   total: number;
   world: number;
@@ -222,6 +223,7 @@ export class Hud {
     this.text(`Coins: ${l.coins}  (${l.taken}/${l.total} here)`, x, 152, 'font', WARN, 'topright');
     if (!flying) return;
     if (l.tip) this.tipBox('TUTORIAL', l.tip);
+    if (l.warning !== null) this.text(`TRAFFIC AHEAD  ${int(l.warning)} m - move over!`, mid, 140, 'big', WARN, 'midtop');
     if (l.edge < 60) this.text('EDGE OF FLIGHT ZONE - turn back!', mid, 190, 'font', BAD, 'midtop');
     if (l.headroom < 35) this.text('TOO HIGH - nose down!', mid, 214, 'font', BAD, 'midtop');
   }

@@ -150,6 +150,7 @@ function frame(now: number): void {
     explosion: game.explosion,
     wingPieces: game.wingPieces,
     takenCoins: game.takenCoins,
+    traffic: game.traffic,
     time: now / 1000,
   });
   hud.draw({

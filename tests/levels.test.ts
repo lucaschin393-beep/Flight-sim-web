@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
+import { trafficAt } from '../src/traffic';
 import { Game } from '../src/game';
 import type { Controls, Hangar } from '../src/game';
 import { CityWorld, LEVELS, LEVELS_PER_WORLD, levelCoins, worldOf } from '../src/levels';
@@ -17,11 +18,16 @@ function autopilot(game: Game): Controls {
   const level = LEVELS[game.levelIndex!], p = game.plane, [x, y, z] = p.pos;
   const row = level.rows.find((r) => r.z + 45 > z);
   const nextGap = level.rows.find((r) => r.z + 45 > z && 'gap' in r);
-  const tx = !row ? level.runway.x : 'gap' in row ? row.gap : nextGap && 'gap' in nextGap ? nextGap.gap : 0;
+  let tx = !row ? level.runway.x : 'gap' in row ? row.gap : nextGap && 'gap' in nextGap ? nextGap.gap : 0;
+  // Oncoming traffic nearby: take the other side of the line.
+  const threat = game.traffic.find((t) => t.pos[2] - z > -20 && t.pos[2] - z < 600);
+  if (threat) tx -= threat.lane / 2;
   const tz = !row ? level.runway.z : row.z - 40;
   const heading = Math.atan2(tx - x, Math.max(tz - z, 120));
   const roll = clamp((heading - p.yaw) * 2.5, -0.9, 0.9);
-  let pitch = clamp(((row && 'over' in row ? row.over + 40 : 80) - y) / 150, -0.35, 0.35);
+  // ...and climb over it too.
+  const height = threat && threat.pos[2] - z < 500 ? threat.pos[1] + 30 : 0;
+  let pitch = clamp((Math.max(row && 'over' in row ? row.over + 40 : 80, height) - y) / 150, -0.35, 0.35);
   let throttle = 0, brake = false;
   if (!row) { // on approach: gear down, idle, brake, and follow a glide path to the runway
     if (!p.gearDown) game.toggleGear();
@@ -181,6 +187,45 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(game.levelState).toMatchObject({ world: 1, number: 10 });
     game.switchWorld();
     expect(game.levelState).toMatchObject({ world: 2, number: 1 });
+  });
+
+  it('sends oncoming planes in World 2 only, more of them later on', () => {
+    const game = newGame();
+    game.startLevel(0);
+    expect(game.traffic).toEqual([]);
+    game.startLevel(10);
+    const first = game.traffic;
+    expect(first.length).toBe(2);
+    play(game, () => idle, 1);
+    expect(game.traffic[0].pos[2]).toBeLessThan(first[0].pos[2] - 30); // coming your way
+    game.startLevel(19);
+    expect(game.traffic.length).toBe(6);
+  });
+
+  it('crashes you if you fly into one', () => {
+    const game = newGame();
+    game.startLevel(10);
+    const [x, y, z] = game.traffic[0].pos;
+    game.plane.pos = [x, y, z - 20];
+    for (let i = 0; i < 30 && game.status === null; i++) game.update(1 / 60, idle);
+    expect(game.status?.text).toBe('CRASHED - hit another plane!');
+    game.restart();
+    expect(game.status).toBeNull();
+    expect(game.traffic.length).toBe(2);
+  });
+
+  it('never flies the traffic through a building, and leaves room to pass it', () => {
+    for (let i = LEVELS_PER_WORLD; i < LEVELS.length; i++) {
+      const world = new CityWorld(LEVELS[i]);
+      for (let time = 0; time < 150; time += 0.25) {
+        for (const { pos: [x, y, z] } of trafficAt(LEVELS[i], 6, time)) {
+          for (const dx of [-9, 0, 9]) { // wingtip to wingtip
+            const p = [x + dx, y, z] as const;
+            expect(world.nearbyObjects(p).some((o) => o.hit?.(p)), `level ${i + 1} at ${p.map(Math.round)}`).toBe(false);
+          }
+        }
+      }
+    }
   });
 
   it('hangs every coin in open air, inside the flight zone', () => {

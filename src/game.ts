@@ -14,6 +14,8 @@ import type { Sounds } from './sound';
 import { add, clamp, dist, dot, scale, sub } from './vec';
 import type { Vec3 } from './vec';
 import { World } from './world';
+import { TRAFFIC_SPEED, hitsTraffic, trafficAt } from './traffic';
+import type { Traffic } from './traffic';
 import { FlightTutorial, tutorialTip } from './tutorial';
 
 /** Where the number of City Run levels beaten is kept between visits. */
@@ -76,6 +78,8 @@ export class Game {
   hangarOpen = false;
   /** Coins (indices into the level's list) picked up on this flight. */
   takenCoins = new Set<number>();
+  /** The oncoming plane you flew into, which is gone from the sky. */
+  private wrecked: number | null = null;
   /** The free flight aircraft, put back when you leave City Run. */
   private freeSpec: Aircraft = AIRCRAFT[0];
   private crashInWater = false;
@@ -192,6 +196,10 @@ export class Game {
     const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
     return {
       coins: this.hangar.coins,
+      // metres to an oncoming plane that is on your line, or null
+      warning: this.traffic.map((t) => [t.pos[0] - x, t.pos[1] - y, t.pos[2] - z])
+        .filter(([dx, dy, dz]) => dz > 0 && dz < 600 && Math.abs(dx) < 30 && Math.abs(dy) < 20)
+        .map(([, , dz]) => dz).sort((a, b) => a - b)[0] ?? null,
       taken: this.takenCoins.size,
       total: this.world instanceof CityWorld ? this.world.coins.length : 0,
       world: worldOf(this.levelIndex) + 1, worldName: WORLD_NAMES[worldOf(this.levelIndex)],
@@ -217,6 +225,29 @@ export class Game {
       this.progress.saveHangar?.(this.hangar);
       this.sounds.coin();
     });
+  }
+
+  /** Oncoming planes: only in World 2, more of them in later levels. */
+  get traffic(): Traffic[] {
+    if (this.levelIndex === null || worldOf(this.levelIndex) !== 1) return [];
+    const count = 2 + Math.floor((this.levelIndex % LEVELS_PER_WORLD) / 2);
+    return trafficAt(LEVELS[this.levelIndex], count, this.levelTime).filter((t) => t.id !== this.wrecked);
+  }
+
+  /** Did the plane fly into oncoming traffic during this frame? */
+  private checkTraffic(prev: Vec3, dt: number): void {
+    const step = sub(this.plane.pos, prev);
+    for (const other of this.traffic) {
+      // The two close at over 100 m/s, so also look part of the way through the frame.
+      for (const back of [0, 1 / 3, 2 / 3]) {
+        const then: Traffic = { ...other, pos: [other.pos[0], other.pos[1], other.pos[2] + TRAFFIC_SPEED * dt * back] };
+        const points = this.plane.collisionPoints(sub(this.plane.pos, scale(step, back))).map(([, p]) => p);
+        if (!hitsTraffic(then, points)) continue;
+        this.wrecked = other.id;
+        this.status = { text: 'CRASHED - hit another plane!', color: RED, hint: 'Press R to try again' };
+        return;
+      }
+    }
   }
 
   /** The wheels (or belly) reached the ground during a level: only a good landing on the runway wins. */
@@ -351,6 +382,7 @@ export class Game {
     this.levelTime = 0;
     this.levelDone = false;
     this.takenCoins = new Set();
+    this.wrecked = null;
     if (this.levelIndex !== null) {
       this.plane.startAt(LEVELS[this.levelIndex].start);
     } else if (this.landedAt && this.status && this.status.text.startsWith('Landed')) {
@@ -408,6 +440,7 @@ export class Game {
           sounds.touchdown(-plane.verticalSpeed);
         }
       }
+      if (this.status === null) this.checkTraffic(prevPos, dt);
       if (this.status === null) this.checkBounds();
     }
 

@@ -83,7 +83,8 @@ Crashing, touching down off the runway, leaving the zone or overshooting fails t
 There are two worlds of ten levels. World 1, **Day City**: First Flight (with an on-screen tutorial),
 Zig Zag, Up and Over, Financial District, The Gauntlet, Stepping Stones, Slalom, Narrow Streets,
 Skyline and Grand Tour. World 2, **Neon Nights**, is harder and flown after dark; it opens when you
-finish World 1. Press `O` to switch worlds. Each one unlocks when you land the one before it; `N` cycles through the
+finish World 1. Press `O` to switch worlds. In World 2 airliners fly toward you through the gaps: they keep to one
+side, so move to the other. Hitting one is a crash. Each one unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
 City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it
@@ -129,6 +130,7 @@ src/aircraft.ts      the four aircraft: handling, models, engine and wing data
 src/meshes.ts        low-poly shape builders and the four aircraft models
 src/maps.ts          the five maps and the land/water height field
 src/levels.ts        City Run level layouts and the city world
+src/traffic.ts       World 2's oncoming airliners
 src/fleet.ts         City Run airliners, prices and rewards
 src/cityview.ts      building window textures, runway beacons, flight-zone walls
 src/tutorial.ts      coaching for the first City Run level

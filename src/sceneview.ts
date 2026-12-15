@@ -6,6 +6,7 @@ import * as cfg from './config';
 import type { Explosion, Piece } from './explosion';
 import { facadeGeometries, facadeMaterials, LevelMarkers } from './cityview';
 import { CityWorld } from './levels';
+import type { Traffic } from './traffic';
 import { particleLook } from './explosion';
 import { polysToGeometry, setFrame, toThree } from './geometry';
 import type { GameMap } from './maps';
@@ -36,6 +37,7 @@ export interface Frame {
   explosion: Explosion | null;
   wingPieces: readonly Piece[];
   takenCoins: ReadonlySet<number>;
+  traffic: readonly Traffic[];
   time: number;
 }
 
@@ -410,7 +412,7 @@ export class SceneView {
     this.syncChunks(f.world, camPos[0], camPos[2]);
     this.waterMaterial.color.setScalar(1 + 0.04 * Math.sin(f.time * 0.9));
 
-    this.markers.animate(f.time, f.takenCoins);
+    this.markers.animate(f.time, f.takenCoins, f.traffic);
     this.updatePlane(f.plane, f.drawPlane && !f.wrecked);
     const pieces = [...(f.explosion ? f.explosion.pieces : []), ...f.wingPieces];
     this.updatePieces(pieces);

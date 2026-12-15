@@ -1,0 +1,80 @@
+/**
+ * World 2's oncoming airliners. They fly from the runway end toward the start, through the same
+ * gaps as you, each keeping to one side so there is room to pass. Where they are depends only on
+ * the level clock, so every attempt at a level is the same.
+ */
+import type { Level } from './levels';
+import { airlinerMesh } from './meshes';
+import type { Model } from './meshes';
+import type { Vec3 } from './vec';
+
+export const TRAFFIC_SPEED = 40; // m/s
+export const TRAFFIC_LANE = 16; // metres a plane keeps to one side of the middle of a gap
+const SCALE = 0.55;
+/** Half sizes [x, y, z] of the fuselage and the wings, for collisions. */
+const BOXES: readonly Vec3[] = [[1.3, 1.6, 8.8], [8.8, 1.2, 2.5]];
+
+export interface Traffic {
+  id: number;
+  lane: number; // + or - TRAFFIC_LANE
+  pos: Vec3;
+  /** Direction of flight (not unit length). */
+  heading: Vec3;
+}
+
+/** The airliner model the traffic uses: a red tail, so it can't be mistaken for yours. */
+export function trafficModel(): Model {
+  const model = airlinerMesh([215, 40, 40]);
+  const shrink = (polys: Model['body']) =>
+    polys.map((p) => ({ ...p, verts: p.verts.map((v) => v.map((c) => c * SCALE) as unknown as Vec3) }));
+  return { body: shrink(model.body), gear: shrink(model.gear) };
+}
+
+/** The line down the middle of the level: [z, x, y] points in order of z. */
+function route(level: Level): [number, number, number][] {
+  const points: [number, number, number][] = [];
+  level.rows.forEach((row, i) => {
+    const next = level.rows.slice(i).find((r) => 'gap' in r);
+    const x = 'gap' in row ? row.gap : next && 'gap' in next ? next.gap : 0;
+    const y = 'gap' in row ? 80 : row.over + 30;
+    // Level and straight while passing the towers.
+    points.push([row.z - 35, x, y], [row.z + 35, x, y]);
+  });
+  points.push([level.runway.z, level.runway.x, 90]);
+  return points;
+}
+
+/** Position and direction at distance `z` along the level. */
+function at(points: [number, number, number][], z: number): { x: number; y: number; dx: number; dy: number } {
+  const i = points.findIndex((p) => p[0] >= z);
+  if (i <= 0) {
+    const [, x, y] = i === 0 ? points[0] : points[points.length - 1];
+    return { x, y, dx: 0, dy: 0 };
+  }
+  const [z0, x0, y0] = points[i - 1], [z1, x1, y1] = points[i];
+  const t = (z - z0) / (z1 - z0);
+  return { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, dx: (x1 - x0) / (z1 - z0), dy: (y1 - y0) / (z1 - z0) };
+}
+
+/**
+ * The traffic in the air `time` seconds into a level. `count` planes start spread between the
+ * second half of the first stretch and the runway; each leaves once it is well behind the start.
+ */
+export function trafficAt(level: Level, count: number, time: number): Traffic[] {
+  const points = route(level);
+  const from = level.rows[0].z + 400, to = level.runway.z;
+  const out: Traffic[] = [];
+  for (let id = 0; id < count; id++) {
+    const z = from + ((to - from) * id) / count - TRAFFIC_SPEED * time;
+    if (z < level.start[2] - 200) continue;
+    const lane = id % 2 ? -TRAFFIC_LANE : TRAFFIC_LANE;
+    const p = at(points, z);
+    out.push({ id, lane, pos: [p.x + lane, p.y, z], heading: [-p.dx, -p.dy, -1] });
+  }
+  return out;
+}
+
+/** Whether any of these world points is inside the traffic plane. */
+export function hitsTraffic(plane: Traffic, points: readonly Vec3[]): boolean {
+  return points.some((p) => BOXES.some((half) => half.every((h, i) => Math.abs(p[i] - plane.pos[i]) <= h)));
+}
