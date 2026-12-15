@@ -38,7 +38,8 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `L` | City Run levels on / off |
 | `V` | City Run hangar: buy and pick airliners |
 | `O` | City Run: switch world |
-| `F` (hold) | Shoot (World 2) |
+| `F` (hold) | Shoot (Worlds 2 and 3) |
+| `X` | Scope: a 3x zoom view with a lock-on (Worlds 2 and 3) |
 | `Enter` | Next level (after finishing one) |
 | `R` | Restart (after a safe landing: carry on from where you landed) |
 | `M` | Mute / unmute |
@@ -81,12 +82,14 @@ towers, climb over the low blocks, and stay between the orange walls and under t
 last towers, lower the gear (`G`), slow down and make a safe landing on the green-edged runway.
 Crashing, touching down off the runway, leaving the zone or overshooting fails the level (`R` retries).
 
-There are two worlds of ten levels. World 1, **Day City**: First Flight (with an on-screen tutorial),
+There are three worlds of ten levels. World 1, **Day City**: First Flight (with an on-screen tutorial),
 Zig Zag, Up and Over, Financial District, The Gauntlet, Stepping Stones, Slalom, Narrow Streets,
-Skyline and Grand Tour. World 2, **Neon Nights**, is harder and flown after dark; it opens when you
-finish World 1. Press `O` to switch worlds. In World 2 planes fly toward you through the gaps, keeping to one
+Skyline and Grand Tour. World 2, **Neon Nights**, is flown after dark with oncoming planes. World 3,
+**Crimson Dusk**, has twice as many planes, mostly fighters that shoot faster, and far harder turns
+between the gaps. Each world opens when you finish the one before. Press `O` to switch worlds. In Worlds 2 and 3 planes fly toward you through the gaps, keeping to one
 side. Big airliners must be avoided. Black and red fighters shoot at you: hold `F` to shoot back (three
-hits bring one down), or weave to dodge. Five hits and you are shot down. Each one unlocks when you land the one before it; `N` cycles through the
+hits bring one down), or weave to dodge. Five hits and you are shot down. Press `X` to look through the scope: a 3x zoom from the nose that
+locks your guns onto an enemy within 12 degrees and shows its range. Each one unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
 City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it

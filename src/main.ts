@@ -1,6 +1,6 @@
 /** Browser entry point: canvases, keyboard, sound unlock and the animation loop. */
 import * as cfg from './config';
-import { Game } from './game';
+import { Game, SCOPE_ZOOM } from './game';
 import type { Controls, Hangar } from './game';
 import { Hud } from './hud';
 import { MAPS } from './maps';
@@ -110,6 +110,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyT') game.toggleTutorial();
   else if (e.code === 'KeyV') game.toggleHangar();
   else if (e.code === 'KeyO') game.switchWorld();
+  else if (e.code === 'KeyX') game.toggleScope();
   else if (e.code === 'KeyM') hud.notify(sounds.toggleMute() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') game.toggleGear();
   else if (e.code === 'KeyC') game.selectAircraft('next');
@@ -151,6 +152,7 @@ function frame(now: number): void {
     explosion: game.explosion,
     wingPieces: game.wingPieces,
     takenCoins: game.takenCoins,
+    zoom: game.scoped ? SCOPE_ZOOM : 1,
     traffic: game.traffic,
     combat: game.combat,
     time: now / 1000,
@@ -162,6 +164,7 @@ function frame(now: number): void {
     status: game.status,
     paused: game.paused && started,
     firstPerson: game.firstPerson,
+    scope: game.scopeState,
     flash: game.explosion ? game.explosion.flash : 0,
     level: game.levelState,
     tutorial: game.tutorialState,

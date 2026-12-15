@@ -177,10 +177,80 @@ export const LEVELS: readonly Level[] = [
       { z: 4880, gap: -70, width: 80 }, { z: 5320, gap: 50, width: 80 }, { z: 5760, gap: -20, width: 80 }],
     runway: { x: 0, z: 6610 },
   },
+  // -- World 3: dusk, with more planes and harder turns --
+  {
+    name: 'Dusk Patrol', destination: 'Harbour Lights', halfWidth: 260, ceiling: 230, start: START,
+    rows: [{ z: 500, gap: -100, width: 95 }, { z: 920, gap: 100, width: 92 }, { z: 1340, gap: -100, width: 90 },
+      { z: 1760, gap: 100, width: 90 }, { z: 2180, gap: -100, width: 88 }],
+    runway: { x: 0, z: 3180 },
+  },
+  {
+    name: 'Hairpins', destination: 'Cable Car Station', halfWidth: 300, ceiling: 230, start: START,
+    rows: [{ z: 500, gap: 100, width: 90 }, { z: 920, gap: -100, width: 88 }, { z: 1340, gap: 100, width: 88 },
+      { z: 1760, gap: -100, width: 86 }, { z: 2180, gap: 100, width: 86 }, { z: 2600, gap: -100, width: 86 }],
+    runway: { x: 30, z: 3600 },
+  },
+  {
+    name: 'Crimson Climb', destination: 'Summit Helipad', halfWidth: 270, ceiling: 260, start: START,
+    rows: [{ z: 500, over: 120 }, { z: 960, gap: -100, width: 90 }, { z: 1440, over: 130 },
+      { z: 1900, gap: 100, width: 88 }, { z: 2380, over: 130 }, { z: 2840, gap: -100, width: 86 }],
+    runway: { x: -20, z: 3840 },
+  },
+  {
+    name: 'Scope Alley', destination: 'Sniper Row', halfWidth: 220, ceiling: 230, start: START,
+    rows: [{ z: 500, gap: -100, width: 88 }, { z: 920, gap: 100, width: 86 }, { z: 1340, gap: -100, width: 86 },
+      { z: 1760, gap: 100, width: 85 }, { z: 2180, gap: -90, width: 85 }, { z: 2600, gap: 90, width: 85 },
+      { z: 3020, gap: -80, width: 85 }],
+    runway: { x: 0, z: 4020 },
+  },
+  {
+    name: 'Flak Street', destination: 'Battery Point', halfWidth: 300, ceiling: 240, start: START,
+    rows: [{ z: 500, gap: 100, width: 90 }, { z: 920, gap: -100, width: 88 }, { z: 1400, over: 130 },
+      { z: 1860, gap: 100, width: 86 }, { z: 2280, gap: -100, width: 86 }, { z: 2760, over: 130 },
+      { z: 3220, gap: 100, width: 85 }, { z: 3640, gap: -100, width: 85 }],
+    runway: { x: 40, z: 4640 },
+  },
+  {
+    name: 'Zigzag Gauntlet', destination: 'Ironworks Yard', halfWidth: 320, ceiling: 230, start: START,
+    rows: [{ z: 500, gap: -100, width: 90 }, { z: 920, gap: 100, width: 88 }, { z: 1340, gap: -100, width: 86 },
+      { z: 1760, gap: 100, width: 86 }, { z: 2180, gap: -100, width: 85 }, { z: 2600, gap: 100, width: 85 },
+      { z: 3020, gap: -100, width: 85 }, { z: 3440, gap: 100, width: 85 }],
+    runway: { x: -30, z: 4440 },
+  },
+  {
+    name: 'Cliffhanger', destination: 'Ridge Runway', halfWidth: 280, ceiling: 280, start: START,
+    rows: [{ z: 500, over: 130 }, { z: 960, gap: 100, width: 88 }, { z: 1440, over: 130 },
+      { z: 1900, gap: -100, width: 86 }, { z: 2380, over: 130 }, { z: 2840, gap: 100, width: 85 },
+      { z: 3260, gap: -100, width: 85 }, { z: 3740, over: 130 }],
+    runway: { x: 20, z: 4740 },
+  },
+  {
+    name: 'Red Sky Rally', destination: 'Foundry Gate', halfWidth: 320, ceiling: 240, start: START,
+    rows: [{ z: 500, gap: 90, width: 88 }, { z: 920, gap: -90, width: 86 }, { z: 1340, gap: 90, width: 86 },
+      { z: 1820, over: 130 }, { z: 2280, gap: -90, width: 85 }, { z: 2700, gap: 90, width: 85 },
+      { z: 3120, gap: -90, width: 84 }, { z: 3600, over: 130 }, { z: 4060, gap: 90, width: 84 }],
+    runway: { x: 0, z: 5060 },
+  },
+  {
+    name: 'Last Light', destination: 'Sundown Strip', halfWidth: 320, ceiling: 270, start: START,
+    rows: [{ z: 500, gap: -100, width: 86 }, { z: 920, gap: 100, width: 85 }, { z: 1340, gap: -100, width: 85 },
+      { z: 1820, over: 130 }, { z: 2280, gap: 100, width: 84 }, { z: 2700, gap: -100, width: 84 },
+      { z: 3120, gap: 100, width: 84 }, { z: 3540, gap: -100, width: 84 }, { z: 4020, over: 130 },
+      { z: 4480, gap: 100, width: 84 }],
+    runway: { x: -40, z: 5480 },
+  },
+  {
+    name: 'Sunset Showdown', destination: 'Crimson Airfield', halfWidth: 330, ceiling: 280, start: START,
+    rows: [{ z: 500, gap: 100, width: 85 }, { z: 920, gap: -100, width: 84 }, { z: 1400, over: 130 },
+      { z: 1860, gap: 100, width: 84 }, { z: 2280, gap: -100, width: 84 }, { z: 2700, gap: 100, width: 83 },
+      { z: 3180, over: 130 }, { z: 3640, gap: -100, width: 83 }, { z: 4060, gap: 90, width: 82 },
+      { z: 4480, gap: -90, width: 82 }, { z: 4900, gap: 0, width: 80 }],
+    runway: { x: 0, z: 5900 },
+  },
 ];
 
 export const LEVELS_PER_WORLD = 10;
-export const WORLD_NAMES = ['Day City', 'Neon Nights'] as const;
+export const WORLD_NAMES = ['Day City', 'Neon Nights', 'Crimson Dusk'] as const;
 
 /** Which world (0-based) the level at `index` belongs to. */
 export const worldOf = (index: number): number => Math.floor(index / LEVELS_PER_WORLD);
@@ -218,6 +288,11 @@ const CITY_MAP = new GameMap('City', 'Streets and towers.', 101, {
 const NIGHT_MAP = new GameMap('Night City', 'The towers after dark.', 131, {
   level: -99, land: [[34, 36, 50], [30, 32, 45]], far: [28, 30, 44],
   skyTop: [6, 8, 24], horizon: [52, 40, 82], mountains: 0, buildings: [0, 0], trees: 0,
+});
+
+const DUSK_MAP = new GameMap('Dusk City', 'The towers at sunset.', 151, {
+  level: -99, land: [[88, 66, 62], [80, 60, 58]], far: [110, 70, 64],
+  skyTop: [70, 34, 84], horizon: [250, 140, 84], mountains: 0, buildings: [0, 0], trees: 0,
 });
 
 const DEPTH = 40; // north-south size of the row buildings
@@ -266,13 +341,15 @@ function streetPolys(level: Level): Poly[] {
 export class CityWorld extends World {
   override readonly runway: Poly[];
   readonly coins: readonly Vec3[];
-  readonly night: boolean;
+  /** 0 = day, 1 = night, 2 = dusk. */
+  readonly theme: number;
   private readonly rowObjects: Obj[];
 
   constructor(readonly level: Level) {
-    const index = LEVELS.indexOf(level), map = worldOf(index) === 1 ? NIGHT_MAP : CITY_MAP;
+    const index = LEVELS.indexOf(level), theme = worldOf(index);
+    const map = [CITY_MAP, NIGHT_MAP, DUSK_MAP][theme];
     super(map.seed + index, map);
-    this.night = map === NIGHT_MAP;
+    this.theme = theme;
     this.runway = streetPolys(level);
     this.coins = levelCoins(level);
     const rng = new Rng(this.seed);

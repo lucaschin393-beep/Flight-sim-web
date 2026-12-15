@@ -38,6 +38,8 @@ export interface Frame {
   explosion: Explosion | null;
   wingPieces: readonly Piece[];
   takenCoins: ReadonlySet<number>;
+  /** Magnification of the view (the scope). */
+  zoom: number;
   traffic: readonly Traffic[];
   combat: Combat;
   time: number;
@@ -150,8 +152,7 @@ interface ChunkView {
 export class SceneView {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly dayFacades = facadeMaterials();
-  private readonly nightFacades = facadeMaterials(true);
+  private readonly facades = [0, 1, 2].map((theme) => facadeMaterials(theme));
   private readonly markers = new LevelMarkers(this.scene);
   private readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 40000);
   private readonly sky: THREE.Mesh;
@@ -181,6 +182,7 @@ export class SceneView {
   private fog = new THREE.Fog(0xbed6e8, cfg.FOG_START, cfg.FOG_END);
   private ambient = new THREE.AmbientLight(0xffffff, 0.45 * Math.PI);
   private sun = new THREE.DirectionalLight(0xffffff, 0.55 * Math.PI);
+  private zoomLevel = 1;
   private vfovTan = Math.tan((cfg.FOV_DEGREES * Math.PI) / 360);
 
   constructor(canvas: HTMLCanvasElement) {
@@ -226,6 +228,15 @@ export class SceneView {
     this.camera.aspect = width / height;
     // Keep the horizontal field of view at cfg.FOV_DEGREES whatever the window shape.
     this.camera.fov = (2 * Math.atan(this.vfovTan / this.camera.aspect) * 180) / Math.PI;
+    this.camera.updateProjectionMatrix();
+    this.zoomLevel = 1;
+  }
+
+  /** Narrow the field of view `zoom` times (1 = normal). */
+  private setZoom(zoom: number): void {
+    if (zoom === this.zoomLevel) return;
+    this.zoomLevel = zoom;
+    this.camera.fov = (2 * Math.atan(this.vfovTan / this.camera.aspect / zoom) * 180) / Math.PI;
     this.camera.updateProjectionMatrix();
   }
 
@@ -308,7 +319,7 @@ export class SceneView {
         const polys = contents.flatMap((o) => o.polys);
         const facades = facadeGeometries(contents.flatMap((o) => o.facade ?? []))
           .map(([style, geo]) => new THREE.Mesh(geo,
-            (world instanceof CityWorld && world.night ? this.nightFacades : this.dayFacades)[style]));
+            this.facades[world instanceof CityWorld ? world.theme : 0][style]));
         if (facades.length) this.chunkRoot.add(...facades);
         const objects = polys.length ? new THREE.Mesh(polysToGeometry(polys), this.litMaterial) : null;
         this.chunkRoot.add(terrain);
@@ -404,6 +415,7 @@ export class SceneView {
   render(f: Frame): void {
     if (this.world !== f.world) this.setWorld(f.world);
     const cam = f.camera;
+    this.setZoom(f.zoom);
     const camPos: [number, number, number] = [cam.pos[0] + f.shake[0], cam.pos[1] + f.shake[1], cam.pos[2] + f.shake[2]];
     setFrame(this.camera, camPos, cam.right, cam.up, cam.fwd);
     this.camera.matrixWorldNeedsUpdate = true;

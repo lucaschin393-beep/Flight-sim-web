@@ -1,6 +1,6 @@
 /** Game state and the per-frame rules: flying, landing, crashing, wings, maps. No DOM or WebGL here. */
 import { AIRCRAFT } from './aircraft';
-import { Combat, HULL } from './combat';
+import { Combat, HULL, lockedOn } from './combat';
 import type { Aircraft } from './aircraft';
 import { CITY_FLEET, COIN_RADIUS, COIN_VALUE } from './fleet';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
@@ -35,6 +35,8 @@ export interface Hangar {
   owned: number[];
   selected: number;
 }
+
+export const SCOPE_ZOOM = 3;
 
 export interface Controls {
   pitch: number; // +1 nose up
@@ -101,7 +103,30 @@ export class Game {
   }
 
   get firstPerson(): boolean {
-    return this.view === FIRST_PERSON;
+    return this.view === FIRST_PERSON || this.scoped;
+  }
+
+  // -- scope --------------------------------------------------------------
+  /** Looking through the scope: a zoomed view from the nose, for the worlds with guns. */
+  scoped = false;
+
+  /** X: raise or lower the scope. */
+  toggleScope(): void {
+    if (this.levelIndex === null || worldOf(this.levelIndex) === 0) {
+      this.notify('The scope is for Worlds 2 and 3');
+      return;
+    }
+    if (this.status === null) this.scoped = !this.scoped;
+  }
+
+  /** What the scope shows: metres to the nearest enemy it has locked, if any. */
+  get scopeState(): { range: number | null } | null {
+    if (!this.scoped) return null;
+    const { plane } = this, forward = plane.basis[0];
+    const locked = this.traffic.filter((t) => t.enemy && t.pos[2] > plane.pos[2] && lockedOn(plane.pos, forward, t.pos, true))
+      .map((t) => Math.hypot(t.pos[0] - plane.pos[0], t.pos[1] - plane.pos[1], t.pos[2] - plane.pos[2]))
+      .sort((a, b) => a - b);
+    return { range: locked[0] ?? null };
   }
 
   // -- player commands ----------------------------------------------------
@@ -158,7 +183,7 @@ export class Game {
     this.world = new CityWorld(LEVELS[this.levelIndex]);
     this.landedAt = null;
     this.restart();
-    const guns = worldOf(index) === 1 ? '  -  hold F to shoot the enemy planes' : '';
+    const guns = worldOf(index) === 0 ? '' : worldOf(index) === 1 ? '  -  hold F to shoot the enemy planes' : '  -  F shoots, X is the scope';
     this.notify(`World ${worldOf(index) + 1}, level ${(index % LEVELS_PER_WORLD) + 1}: land at ${LEVELS[index].destination}${guns}`, 4);
   }
 
@@ -180,10 +205,11 @@ export class Game {
     if (next < LEVELS.length) this.notify('The next level is locked - land this one first');
   }
 
-  /** O: jump to the other world, at the furthest level you can play there. */
+  /** O: jump to the next world, at the furthest level you can play there. */
   switchWorld(): void {
     if (this.levelIndex === null) return;
-    const other = 1 - worldOf(this.levelIndex), first = other * LEVELS_PER_WORLD;
+    const count = LEVELS.length / LEVELS_PER_WORLD;
+    const other = (worldOf(this.levelIndex) + 1) % count, first = other * LEVELS_PER_WORLD;
     if (!this.isUnlocked(first)) {
       this.notify(`World ${other + 1} is locked - finish all of World ${other} first`);
       return;
@@ -202,7 +228,7 @@ export class Game {
     const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
     return {
       coins: this.hangar.coins,
-      guns: worldOf(this.levelIndex) === 1 ? { hull: this.combat.hull, max: HULL } : null,
+      guns: worldOf(this.levelIndex) >= 1 ? { hull: this.combat.hull, max: HULL } : null,
       // metres to an oncoming plane that is on your line, or null
       warning: this.traffic.map((t) => [t.pos[0] - x, t.pos[1] - y, t.pos[2] - z])
         .filter(([dx, dy, dz]) => dz > 0 && dz < 600 && Math.abs(dx) < 30 && Math.abs(dy) < 20)
@@ -236,13 +262,14 @@ export class Game {
 
   /** Oncoming planes: only in World 2, more of them in later levels. */
   get traffic(): Traffic[] {
-    if (this.levelIndex === null || worldOf(this.levelIndex) !== 1) return [];
-    const count = 2 + Math.floor((this.levelIndex % LEVELS_PER_WORLD) / 2);
+    if (this.levelIndex === null || worldOf(this.levelIndex) === 0) return [];
+    const world = worldOf(this.levelIndex), n = Math.floor((this.levelIndex % LEVELS_PER_WORLD) / 2);
+    const count = (world === 1 ? 2 : 4) + n; // World 3 has twice the planes
     // Several things ask each frame: work it out once per moment and set of casualties.
     const key = `${this.levelIndex}/${this.levelTime}/${this.wrecked}/${this.combat.downed.size}`;
     if (this.trafficKey !== key) {
       this.trafficKey = key;
-      this.trafficNow = trafficAt(LEVELS[this.levelIndex], count, this.levelTime)
+      this.trafficNow = trafficAt(LEVELS[this.levelIndex], count, this.levelTime, world)
         .filter((t) => t.id !== this.wrecked && !this.combat.downed.has(t.id));
     }
     return this.trafficNow;
@@ -266,11 +293,11 @@ export class Game {
 
   /** Both sides' guns: only in World 2. */
   private shoot(dt: number, firing: boolean): void {
-    if (this.levelIndex === null || worldOf(this.levelIndex) !== 1) return;
+    if (this.levelIndex === null || worldOf(this.levelIndex) === 0) return;
     const { plane, world, sounds, combat } = this;
     const events = combat.update(dt, {
       playerPos: plane.pos, playerForward: plane.basis[0], playerSpeed: plane.speed,
-      playerRadius: plane.spec.boundingRadius, firing, traffic: this.traffic,
+      playerRadius: plane.spec.boundingRadius, firing, scoped: this.scoped, traffic: this.traffic,
       solid: (p) => world.solidAt(p),
     });
     if (events.fired) sounds.shot();
@@ -414,7 +441,8 @@ export class Game {
     this.levelDone = false;
     this.takenCoins = new Set();
     this.wrecked = null;
-    this.combat = new Combat();
+    this.combat = new Combat(this.levelIndex !== null && worldOf(this.levelIndex) === 2 ? 0.65 : 0.9);
+    this.scoped = false;
     if (this.levelIndex !== null) {
       this.plane.startAt(LEVELS[this.levelIndex].start);
     } else if (this.landedAt && this.status && this.status.text.startsWith('Landed')) {
@@ -516,7 +544,7 @@ export class Game {
 
     // After a crash the camera drifts back so the whole explosion is in view.
     const back = this.explosion ? 1 + 3 * Math.min(1, this.explosion.age / 1.5) : 1;
-    this.camera.follow(plane, this.view, this.paused ? 0 : dt, back);
+    this.camera.follow(plane, this.scoped ? FIRST_PERSON : this.view, this.paused ? 0 : dt, back);
   }
 
   /** The camera jolt from a blast (zero otherwise). */

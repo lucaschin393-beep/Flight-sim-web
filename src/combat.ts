@@ -7,11 +7,17 @@ export const HULL = 5; // hits you can take
 export const ENEMY_HULL = 3;
 const GUN_INTERVAL = 0.15; // s between your shots
 const GUN_SPEED = 320; // m/s, on top of the plane's own speed
-const ENEMY_INTERVAL = 0.9;
 const ENEMY_BULLET_SPEED = 130;
 const ENEMY_RANGE = [70, 500] as const; // metres ahead of you within which they open fire
 const ENEMY_HIT_RADIUS = 7; // how close your bullet must pass an enemy
-const AIM_ASSIST = Math.cos((7 * Math.PI) / 180); // your shots home in on an enemy this close to the nose
+const cone = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
+const AIM_ASSIST = cone(4); // your shots home in on an enemy this close to the nose
+const SCOPE_ASSIST = cone(12); // ...and this close when you are looking through the scope
+
+/** Is `target` within the lock cone of a gun pointing along `forward` from `from`? */
+export function lockedOn(from: Vec3, forward: Vec3, target: Vec3, scoped: boolean): boolean {
+  return dot(normalize(sub(target, from)), forward) > (scoped ? SCOPE_ASSIST : AIM_ASSIST);
+}
 const LIFE = 2.5; // s a bullet flies
 export const BLAST_TIME = 0.7;
 
@@ -34,6 +40,7 @@ export interface Scene {
   playerSpeed: number;
   playerRadius: number;
   firing: boolean;
+  scoped: boolean;
   traffic: readonly Traffic[];
   solid(p: Vec3): boolean; // inside a building?
 }
@@ -62,6 +69,9 @@ export class Combat {
   private readonly reload = new Map<number, number>();
   private cooldown = 0;
 
+  /** `enemyInterval`: seconds between an enemy's shots. */
+  constructor(private readonly enemyInterval = 0.9) {}
+
   update(dt: number, scene: Scene): Events {
     const events: Events = { fired: false, hit: false, killed: false };
     const enemies = scene.traffic.filter((t) => t.enemy && !this.downed.has(t.id));
@@ -73,7 +83,7 @@ export class Combat {
       const pos = add(playerPos, scale(playerForward, scene.playerRadius));
       const speed = GUN_SPEED + scene.playerSpeed;
       // Point at the nearest enemy that is almost dead ahead.
-      const target = enemies.filter((e) => dot(normalize(sub(e.pos, pos)), playerForward) > AIM_ASSIST)
+      const target = enemies.filter((e) => lockedOn(pos, playerForward, e.pos, scene.scoped))
         .sort((a, b) => dist(a.pos, pos) - dist(b.pos, pos))[0];
       const aim = target ? normalize(sub(target.pos, pos)) : playerForward;
       this.bullets.push({ pos, velocity: scale(aim, speed), mine: true, age: 0 });
@@ -87,7 +97,7 @@ export class Combat {
         this.reload.set(e.id, wait);
         continue;
       }
-      this.reload.set(e.id, ENEMY_INTERVAL);
+      this.reload.set(e.id, this.enemyInterval);
       // Aimed at where you are now, so changing course dodges it.
       const to = sub(playerPos, e.pos);
       if (length(to) === 0) continue;

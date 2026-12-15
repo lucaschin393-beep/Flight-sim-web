@@ -29,13 +29,15 @@ function autopilot(game: Game): Controls {
   // ...and climb over it too.
   const height = threat && threat.pos[2] - z < 500 ? threat.pos[1] + 30 : 0;
   let pitch = clamp((Math.max(row && 'over' in row ? row.over + 40 : 80, height) - y) / 150, -0.35, 0.35);
-  let throttle = 0, brake = false;
+  // The fastest planes brake for the turns, as a person would.
+  let throttle = 0, brake = p.speed > 85;
   if (!row) { // on approach: gear down, idle, brake, and follow a glide path to the runway
     if (!p.gearDown) game.toggleGear();
     throttle = -1;
     brake = p.speed > p.spec.landSpeed * 0.85;
     const height = y - p.spec.groundClearance;
-    const sink = height < 20 ? 3 : clamp((height * p.speed) / Math.max(level.runway.z + 150 - z, 100), 3, 12);
+    const sink = height < 20 ? 3 : p.speed > p.spec.landSpeed * 1.3 ? 0
+      : clamp((height * p.speed) / Math.max(level.runway.z + 200 - z, 100), 3, 9);
     pitch = Math.asin(-sink / p.speed);
   }
   return { pitch: clamp((pitch - p.pitch) * 6, -1, 1), roll: clamp((roll - p.roll) * 4, -1, 1), throttle, brake, fire: true };
@@ -47,7 +49,11 @@ function play(game: Game, pilot: (g: Game) => Controls, seconds = 120): void {
 
 // each test flies whole levels, which can take several seconds on a slow machine
 describe('city run', { timeout: 60_000 }, () => {
-  CITY_FLEET.flatMap((plane, n) => LEVELS.map((level, i) => ({ plane, n, level, i }))).forEach(({ plane, n, level, i }) => {
+  // Worlds 1 and 2 are flown in every plane; World 3 in the slowest turner, a middling one and the fastest.
+  const WORLD_3_PLANES = [0, 2, 5];
+  CITY_FLEET.flatMap((plane, n) => LEVELS.map((level, i) => ({ plane, n, level, i })))
+    .filter(({ n, i }) => worldOf(i) < 2 || WORLD_3_PLANES.includes(n))
+    .forEach(({ plane, n, level, i }) => {
     it(`level ${i + 1} (${level.name}) can be flown and landed in the ${plane.spec.name}`, () => {
       const hangar: Hangar = { coins: 0, owned: [0, n], selected: n };
       const game = new Game(silent, () => {}, { load: () => i, save: () => {}, loadHangar: () => hangar });
@@ -172,8 +178,8 @@ describe('city run', { timeout: 60_000 }, () => {
   });
 
   it('has two worlds of ten, the second opening once the first is finished', () => {
-    expect(LEVELS.length).toBe(2 * LEVELS_PER_WORLD);
-    expect(LEVELS.map((_, i) => worldOf(i))).toEqual([...Array(10).fill(0), ...Array(10).fill(1)]);
+    expect(LEVELS.length).toBe(3 * LEVELS_PER_WORLD);
+    expect(LEVELS.map((_, i) => worldOf(i))).toEqual([...Array(10).fill(0), ...Array(10).fill(1), ...Array(10).fill(2)]);
     const game = newGame(9);
     game.startLevel(0);
     game.switchWorld();
@@ -183,10 +189,9 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(game.status?.text).toContain('World 1 complete');
     game.nextLevel();
     expect(game.levelState).toMatchObject({ world: 2, number: 1 });
-    expect((game.world as CityWorld).night).toBe(true);
-    game.switchWorld();
-    expect(game.levelState).toMatchObject({ world: 1, number: 10 });
-    game.switchWorld();
+    expect((game.world as CityWorld).theme).toBe(1);
+    expect(game.levelState).toMatchObject({ world: 2, number: 1 });
+    game.switchWorld(); // World 3 is still locked
     expect(game.levelState).toMatchObject({ world: 2, number: 1 });
   });
 
@@ -259,6 +264,37 @@ describe('city run', { timeout: 60_000 }, () => {
     game.plane.pos = [enemy.pos[0], enemy.pos[1], enemy.pos[2] - 450];
     play(game, () => idle, 4);
     expect(game.status?.text).toBe('CRASHED - shot down!');
+  });
+
+  it('has more planes, and more fighters, in World 3', () => {
+    const count = (level: number) => {
+      const game = newGame();
+      game.startLevel(level);
+      return game.traffic;
+    };
+    expect(count(20).length).toBe(4);
+    expect(count(29).length).toBe(8);
+    const world2 = count(19), world3 = count(29);
+    expect(world3.filter((t) => t.enemy).length / world3.length).toBeGreaterThan(world2.filter((t) => t.enemy).length / world2.length);
+    expect(count(20).some((t) => !t.enemy)).toBe(true);
+  });
+
+  it('has a scope for Worlds 2 and 3 that zooms in and locks onto enemies', () => {
+    const game = newGame();
+    game.startLevel(0);
+    game.toggleScope();
+    expect(game.scoped).toBe(false); // not in World 1
+    const { game: g2, enemy } = faceEnemy(400);
+    expect(g2.scopeState).toBeNull();
+    g2.toggleScope();
+    expect(g2.scoped).toBe(true);
+    expect(g2.firstPerson).toBe(true);
+    expect(g2.scopeState!.range).toBeGreaterThan(300);
+    expect(g2.scopeState!.range).toBeLessThan(450);
+    g2.plane.pos = [enemy.pos[0] + 150, enemy.pos[1], enemy.pos[2] - 400]; // well off to the side
+    expect(g2.scopeState!.range).toBeNull();
+    g2.restart();
+    expect(g2.scoped).toBe(false);
   });
 
   it('has no shooting in World 1', () => {

@@ -58,10 +58,13 @@ function facadeTexture(style: number, night: boolean): THREE.Texture {
 }
 
 /** By day the walls take the sunlight; at night they keep their own glow. */
-export function facadeMaterials(night = false): THREE.Material[] {
+export function facadeMaterials(theme = 0): THREE.Material[] {
   return BUILDING_COLORS.map((_, i) => {
+    const night = theme === 1;
     const options = { map: facadeTexture(i, night), vertexColors: true };
-    return night ? new THREE.MeshBasicMaterial(options) : new THREE.MeshLambertMaterial(options);
+    if (night) return new THREE.MeshBasicMaterial(options);
+    // dusk: the same walls in the red light of the sun going down
+    return new THREE.MeshLambertMaterial({ ...options, color: theme === 2 ? 0xffa88c : 0xffffff });
   });
 }
 
@@ -129,7 +132,7 @@ export class LevelMarkers {
     this.blasts = [];
     if (!(world instanceof CityWorld)) return;
     const { runway, halfWidth, ceiling } = world.level;
-    const wall = world.night ? 0x37d8ff : 0xff7a3c;
+    const wall = [0xff7a3c, 0x37d8ff, 0xff4aa0][world.theme];
     const add = (geo: THREE.BufferGeometry, color: number, opacity: number) => {
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
         color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide, fog: false }));

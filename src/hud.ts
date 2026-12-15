@@ -24,7 +24,8 @@ const HELP = [
   'T   skip / replay the tutorial',
   'V   City Run hangar (buy planes)',
   'O   City Run: switch world',
-  'F (hold)   shoot (World 2)',
+  'F (hold)   shoot (Worlds 2 and 3)',
+  'X   scope (Worlds 2 and 3)',
 ];
 
 type Anchor = 'topleft' | 'topright' | 'midtop';
@@ -71,6 +72,7 @@ export interface HudState {
   status: Status | null;
   paused: boolean;
   firstPerson: boolean;
+  scope: { range: number | null } | null;
   flash: number; // 0..1 white-out after an explosion
   level: LevelState | null;
   tutorial: { step: number; count: number; tip: string } | null;
@@ -117,6 +119,38 @@ export class Hud {
     c.fillText(text, x, y);
   }
 
+  /** The scope: a black mask with a round window, crosshair and the range to a locked enemy. */
+  private scopeView(range: number | null): void {
+    const c = this.ctx, w = this.w, h = this.h, cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.42;
+    c.fillStyle = 'rgba(0,0,0,0.92)';
+    c.beginPath();
+    c.rect(0, 0, w, h);
+    c.arc(cx, cy, r, 0, Math.PI * 2, true); // the window
+    c.fill('evenodd');
+    c.strokeStyle = 'rgba(120,255,160,0.9)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(cx, cy, r, 0, Math.PI * 2);
+    c.stroke();
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(cx - r, cy); c.lineTo(cx - 14, cy);
+    c.moveTo(cx + 14, cy); c.lineTo(cx + r, cy);
+    c.moveTo(cx, cy - r); c.lineTo(cx, cy - 14);
+    c.moveTo(cx, cy + 14); c.lineTo(cx, cy + r);
+    for (let k = 1; k <= 4; k++) { // range ticks on the lower stalk
+      c.moveTo(cx - 8, cy + 14 + k * 28); c.lineTo(cx + 8, cy + 14 + k * 28);
+    }
+    c.stroke();
+    if (range !== null) {
+      c.strokeStyle = 'rgba(255,90,80,0.95)';
+      c.lineWidth = 3;
+      c.strokeRect(cx - 40, cy - 40, 80, 80);
+      this.text(`LOCKED  ${int(range)} m`, cx, cy + 50, 'font', BAD, 'midtop');
+    }
+    this.text(`SCOPE x3   (X to lower)`, cx, cy - r + 14, 'small', GOOD, 'midtop');
+  }
+
   /** A simple canopy frame and dashboard for the first-person view. */
   private cockpit(): void {
     const c = this.ctx, w = this.w, h = this.h;
@@ -153,7 +187,8 @@ export class Hud {
       c.fillStyle = `rgba(255,240,200,${(220 / 255) * s.flash})`;
       c.fillRect(0, 0, w, h);
     }
-    if (s.firstPerson && !(s.status && s.status.text.startsWith('CRASHED'))) this.cockpit();
+    if (s.scope) this.scopeView(s.scope.range);
+    else if (s.firstPerson && !(s.status && s.status.text.startsWith('CRASHED'))) this.cockpit();
 
     const kmh = plane.speed * 3.6;
     this.text(`SPD ${pad(int(kmh), 3)} km/h    ALT ${pad(int(plane.altitude), 4)} m    HDG ${String(int(plane.headingDegrees)).padStart(3, '0')}    VS ${signed(plane.verticalSpeed)} m/s`, 16, 12, 'font');

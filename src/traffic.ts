@@ -75,7 +75,7 @@ function at(points: [number, number, number][], z: number): { x: number; y: numb
  * The traffic in the air `time` seconds into a level. `count` planes start spread between the
  * second half of the first stretch and the runway; each leaves once it is well behind the start.
  */
-export function trafficAt(level: Level, count: number, time: number): Traffic[] {
+export function trafficAt(level: Level, count: number, time: number, world = 1): Traffic[] {
   const points = route(level);
   const from = level.rows[0].z + 400, to = level.runway.z;
   const out: Traffic[] = [];
@@ -83,8 +83,9 @@ export function trafficAt(level: Level, count: number, time: number): Traffic[] 
     const z = from + ((to - from) * id) / count - TRAFFIC_SPEED * time;
     if (z < level.start[2] - 200) continue;
     const lane = id % 2 ? -TRAFFIC_LANE : TRAFFIC_LANE;
+    // World 1 mixes airliners and fighters evenly; later worlds are mostly fighters.
     const p = at(points, z);
-    out.push({ id, lane, enemy: id % 2 === 1, pos: [p.x + lane, p.y, z], heading: [-p.dx, -p.dy, -1] });
+    out.push({ id, lane, enemy: world === 1 ? id % 2 === 1 : id % 3 !== 0, pos: [p.x + lane, p.y, z], heading: [-p.dx, -p.dy, -1] });
   }
   return out;
 }
