@@ -24,6 +24,7 @@ const HELP = [
   'T   skip / replay the tutorial',
   'V   City Run hangar (buy planes)',
   'O   City Run: switch world',
+  'F (hold)   shoot (World 2)',
 ];
 
 type Anchor = 'topleft' | 'topright' | 'midtop';
@@ -39,6 +40,7 @@ export interface Status {
 export interface LevelState {
   coins: number;
   warning: number | null; // metres to oncoming traffic on your line
+  guns: { hull: number; max: number } | null; // World 2 only
   taken: number; // gold coins picked up on this flight
   total: number;
   world: number;
@@ -221,6 +223,10 @@ export class Hud {
     this.text(`${to}  |  ${side}`, x, 108, 'small', INK, 'topright');
     this.text(`Time ${l.time.toFixed(1)} s`, x, 130, 'small', INK, 'topright');
     this.text(`Coins: ${l.coins}  (${l.taken}/${l.total} here)`, x, 152, 'font', WARN, 'topright');
+    if (l.guns) {
+      const bar = '\u25a0'.repeat(l.guns.hull) + '\u25a1'.repeat(l.guns.max - l.guns.hull);
+      this.text(`Hull ${bar}   F to shoot`, x, 176, 'font', l.guns.hull <= 2 ? BAD : GOOD, 'topright');
+    }
     if (!flying) return;
     if (l.tip) this.tipBox('TUTORIAL', l.tip);
     if (l.warning !== null) this.text(`TRAFFIC AHEAD  ${int(l.warning)} m - move over!`, mid, 140, 'big', WARN, 'midtop');

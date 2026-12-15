@@ -165,6 +165,11 @@ export class World {
     return objs;
   }
 
+  /** Whether a point is inside a building or mountain in its own chunk (cheap, for bullets). */
+  solidAt(p: Vec3): boolean {
+    return this.chunk(Math.floor(p[0] / CHUNK), Math.floor(p[2] / CHUNK)).some((o) => o.hit?.(p));
+  }
+
   nearbyObjects(pos: Vec3): Obj[] {
     const ccx = Math.floor(pos[0] / CHUNK), ccz = Math.floor(pos[2] / CHUNK);
     if (this.chunks.size > 80) { // keep memory bounded

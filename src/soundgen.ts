@@ -93,6 +93,15 @@ export function makeCoin(_rng: Rng, seconds = 0.35): Float32Array {
   return out;
 }
 
+export function makeShot(rng: Rng, seconds = 0.12): Float32Array {
+  const out = new Float32Array(Math.floor(RATE * seconds));
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    out[i] = (noise(rng) * 0.7 + Math.sin(2 * Math.PI * 150 * t)) * Math.exp(-t / 0.03);
+  }
+  return out;
+}
+
 export function makeThunk(rng: Rng, seconds = 0.45): Float32Array {
   const n = Math.floor(RATE * seconds);
   const out = new Float32Array(n);

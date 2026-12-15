@@ -1,33 +1,48 @@
 /**
- * World 2's oncoming airliners. They fly from the runway end toward the start, through the same
+ * World 2's oncoming planes: big airliners, and enemy fighters (every second one). They fly from the runway end toward the start, through the same
  * gaps as you, each keeping to one side so there is room to pass. Where they are depends only on
  * the level clock, so every attempt at a level is the same.
  */
 import type { Level } from './levels';
-import { airlinerMesh } from './meshes';
+import { airlinerMesh, jetMesh } from './meshes';
 import type { Model } from './meshes';
 import type { Vec3 } from './vec';
 
 export const TRAFFIC_SPEED = 40; // m/s
 export const TRAFFIC_LANE = 16; // metres a plane keeps to one side of the middle of a gap
-const SCALE = 0.55;
+const AIRLINER_SCALE = 0.85;
+const FIGHTER_SCALE = 1.2;
 /** Half sizes [x, y, z] of the fuselage and the wings, for collisions. */
-const BOXES: readonly Vec3[] = [[1.3, 1.6, 8.8], [8.8, 1.2, 2.5]];
+const AIRLINER_BOXES: readonly Vec3[] = [[2.0, 2.5, 13.6], [14.1, 1.8, 3.9]];
+const FIGHTER_BOXES: readonly Vec3[] = [[1.2, 1.5, 6.8], [5.6, 1.0, 2.5]];
+/** Half the wingspan of the widest traffic. */
+export const TRAFFIC_HALF_SPAN = AIRLINER_BOXES[1][0];
 
 export interface Traffic {
   id: number;
   lane: number; // + or - TRAFFIC_LANE
+  enemy: boolean;
   pos: Vec3;
   /** Direction of flight (not unit length). */
   heading: Vec3;
 }
 
+const resize = (polys: Model['body'], s: number) =>
+  polys.map((p) => ({ ...p, verts: p.verts.map((v) => v.map((c) => c * s) as unknown as Vec3) }));
+
 /** The airliner model the traffic uses: a red tail, so it can't be mistaken for yours. */
 export function trafficModel(): Model {
   const model = airlinerMesh([215, 40, 40]);
-  const shrink = (polys: Model['body']) =>
-    polys.map((p) => ({ ...p, verts: p.verts.map((v) => v.map((c) => c * SCALE) as unknown as Vec3) }));
-  return { body: shrink(model.body), gear: shrink(model.gear) };
+  return { body: resize(model.body, AIRLINER_SCALE), gear: resize(model.gear, AIRLINER_SCALE) };
+}
+
+/** The enemy fighter: the jet, repainted black and red. */
+export function fighterModel(): Model {
+  const model = jetMesh();
+  const body = model.body.map((p) => ({
+    ...p, color: (p.color[0] > 140 ? [200, 30, 30] : [52, 36, 40]) as unknown as Vec3,
+  }));
+  return { body: resize(body, FIGHTER_SCALE), gear: [] };
 }
 
 /** The line down the middle of the level: [z, x, y] points in order of z. */
@@ -69,12 +84,13 @@ export function trafficAt(level: Level, count: number, time: number): Traffic[] 
     if (z < level.start[2] - 200) continue;
     const lane = id % 2 ? -TRAFFIC_LANE : TRAFFIC_LANE;
     const p = at(points, z);
-    out.push({ id, lane, pos: [p.x + lane, p.y, z], heading: [-p.dx, -p.dy, -1] });
+    out.push({ id, lane, enemy: id % 2 === 1, pos: [p.x + lane, p.y, z], heading: [-p.dx, -p.dy, -1] });
   }
   return out;
 }
 
 /** Whether any of these world points is inside the traffic plane. */
 export function hitsTraffic(plane: Traffic, points: readonly Vec3[]): boolean {
-  return points.some((p) => BOXES.some((half) => half.every((h, i) => Math.abs(p[i] - plane.pos[i]) <= h)));
+  const boxes = plane.enemy ? FIGHTER_BOXES : AIRLINER_BOXES;
+  return points.some((p) => boxes.some((half) => half.every((h, i) => Math.abs(p[i] - plane.pos[i]) <= h)));
 }

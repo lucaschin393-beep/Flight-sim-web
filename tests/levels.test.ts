@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
-import { trafficAt } from '../src/traffic';
+import { ENEMY_HULL, HULL } from '../src/combat';
+import { TRAFFIC_HALF_SPAN, trafficAt } from '../src/traffic';
 import { Game } from '../src/game';
 import type { Controls, Hangar } from '../src/game';
 import { CityWorld, LEVELS, LEVELS_PER_WORLD, levelCoins, worldOf } from '../src/levels';
@@ -37,7 +38,7 @@ function autopilot(game: Game): Controls {
     const sink = height < 20 ? 3 : clamp((height * p.speed) / Math.max(level.runway.z + 150 - z, 100), 3, 12);
     pitch = Math.asin(-sink / p.speed);
   }
-  return { pitch: clamp((pitch - p.pitch) * 6, -1, 1), roll: clamp((roll - p.roll) * 4, -1, 1), throttle, brake };
+  return { pitch: clamp((pitch - p.pitch) * 6, -1, 1), roll: clamp((roll - p.roll) * 4, -1, 1), throttle, brake, fire: true };
 }
 
 function play(game: Game, pilot: (g: Game) => Controls, seconds = 120): void {
@@ -219,13 +220,53 @@ describe('city run', { timeout: 60_000 }, () => {
       const world = new CityWorld(LEVELS[i]);
       for (let time = 0; time < 150; time += 0.25) {
         for (const { pos: [x, y, z] } of trafficAt(LEVELS[i], 6, time)) {
-          for (const dx of [-9, 0, 9]) { // wingtip to wingtip
+          for (const dx of [-TRAFFIC_HALF_SPAN, 0, TRAFFIC_HALF_SPAN]) { // wingtip to wingtip
             const p = [x + dx, y, z] as const;
             expect(world.nearbyObjects(p).some((o) => o.hit?.(p)), `level ${i + 1} at ${p.map(Math.round)}`).toBe(false);
           }
         }
       }
     }
+  });
+
+  /** A World 2 level with the player lined up `behind` metres short of the first enemy. */
+  const faceEnemy = (behind: number) => {
+    const game = newGame();
+    game.startLevel(10);
+    const enemy = game.traffic.find((t) => t.enemy)!;
+    game.plane.pos = [enemy.pos[0], enemy.pos[1], enemy.pos[2] - behind];
+    return { game, enemy };
+  };
+
+  it('lets you shoot an enemy down, but not an airliner', () => {
+    const { game, enemy } = faceEnemy(300);
+    expect(ENEMY_HULL).toBeGreaterThan(1);
+    play(game, () => ({ ...idle, fire: true }), 1.5);
+    expect(game.combat.downed.has(enemy.id)).toBe(true);
+    expect(game.traffic.some((t) => t.id === enemy.id)).toBe(false);
+    expect(game.traffic.some((t) => !t.enemy)).toBe(true);
+    expect([...game.combat.downed]).toEqual([enemy.id]);
+  });
+
+  it('gets shot at, and is shot down after enough hits', () => {
+    const { game } = faceEnemy(450);
+    play(game, () => idle, 2.5);
+    expect(game.combat.hull).toBeLessThan(HULL);
+    game.restart();
+    expect(game.combat.hull).toBe(HULL);
+    game.combat.hull = 1;
+    const enemy = game.traffic.find((t) => t.enemy)!;
+    game.plane.pos = [enemy.pos[0], enemy.pos[1], enemy.pos[2] - 450];
+    play(game, () => idle, 4);
+    expect(game.status?.text).toBe('CRASHED - shot down!');
+  });
+
+  it('has no shooting in World 1', () => {
+    const game = newGame();
+    game.startLevel(0);
+    play(game, () => ({ ...idle, fire: true }), 1);
+    expect(game.combat.bullets).toEqual([]);
+    expect(game.levelState!.guns).toBeNull();
   });
 
   it('hangs every coin in open air, inside the flight zone', () => {

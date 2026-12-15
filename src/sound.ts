@@ -1,7 +1,7 @@
 /** Web Audio playback of the generated sounds. Everything quietly does nothing until unlocked. */
 import { Rng } from './rng';
 import {
-  ENGINES, LAYER_GAIN, RATE, makeBoom, makeCoin, makeEngineLayer, makeFire, makeGearMotor, makeJet, makeRoll,
+  ENGINES, LAYER_GAIN, RATE, makeBoom, makeCoin, makeEngineLayer, makeFire, makeGearMotor, makeJet, makeRoll, makeShot,
   makeSnap, makeSplash, makeThunk, makeTouchdown, normalize,
 } from './soundgen';
 
@@ -195,6 +195,16 @@ export class Sounds {
   /** A bright chime for picking up a coin. */
   coin(): void {
     this.playOnce('coin', makeCoin, 0.45);
+  }
+
+  /** One round from your guns. */
+  shot(): void {
+    this.playOnce('shot', makeShot, 0.25);
+  }
+
+  /** An enemy going up, some way off. */
+  boom(): void {
+    this.playOnce('boom', makeBoom, 0.5);
   }
 
   wingSnap(): void {

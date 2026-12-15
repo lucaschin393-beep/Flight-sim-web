@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { COIN_RADIUS } from './fleet';
 import { polysToGeometry, setFrame } from './geometry';
-import { trafficModel } from './traffic';
+import { BLAST_TIME } from './combat';
+import type { Blast, Bullet } from './combat';
+import { fighterModel, trafficModel } from './traffic';
 import type { Traffic } from './traffic';
 import { eulerBasis } from './vec';
 import { CityWorld, STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
@@ -106,6 +108,8 @@ export class LevelMarkers {
   private beams: THREE.Mesh[] = [];
   private coins: THREE.Mesh[] = [];
   private traffic = new Map<number, THREE.Mesh>();
+  private tracers: THREE.Mesh[] = [];
+  private blasts: THREE.Mesh[] = [];
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
@@ -121,6 +125,8 @@ export class LevelMarkers {
     this.beams = [];
     this.coins = [];
     this.traffic.clear();
+    this.tracers = [];
+    this.blasts = [];
     if (!(world instanceof CityWorld)) return;
     const { runway, halfWidth, ceiling } = world.level;
     const wall = world.night ? 0x37d8ff : 0xff7a3c;
@@ -157,13 +163,14 @@ export class LevelMarkers {
     }
   }
 
-  private trafficMesh(): THREE.Mesh {
-    // The airliner, plus lights that show from far off at night (unlit, so they never dim).
-    const geo = polysToGeometry(trafficModel().body);
+  private trafficMesh(enemy: boolean): THREE.Mesh {
+    // The airliner or fighter, plus lights that show from far off at night (unlit, so they never dim).
+    const geo = polysToGeometry((enemy ? fighterModel() : trafficModel()).body);
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x333333 }));
-    for (const [x, color] of [[-8.5, 0xff3030], [8.5, 0x30ff60], [0, 0xffffff]]) {
+    const tip = enemy ? 5.4 : 13.8, nose = enemy ? 7.2 : 13.8;
+    for (const [x, color] of [[-tip, 0xff3030], [tip, enemy ? 0xff3030 : 0x30ff60], [0, enemy ? 0xff3030 : 0xffffff]]) {
       const light = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), new THREE.MeshBasicMaterial({ color, fog: false }));
-      light.position.set(x, x ? 0 : 0.5, x ? 1 : -9); // local z is mirrored: -9 is the nose
+      light.position.set(x, x ? 0 : 0.5, x ? 1 : -nose); // local z is mirrored
       mesh.add(light);
     }
     mesh.frustumCulled = false;
@@ -175,7 +182,7 @@ export class LevelMarkers {
     for (const mesh of this.traffic.values()) mesh.visible = false;
     for (const t of traffic) {
       let mesh = this.traffic.get(t.id);
-      if (!mesh) this.traffic.set(t.id, mesh = this.trafficMesh());
+      if (!mesh) this.traffic.set(t.id, mesh = this.trafficMesh(t.enemy));
       const [hx, hy, hz] = t.heading;
       const [fwd, right, up] = eulerBasis(Math.atan2(hx, hz), Math.atan2(hy, Math.hypot(hx, hz)), 0);
       setFrame(mesh, t.pos, right, up, fwd);
@@ -183,8 +190,40 @@ export class LevelMarkers {
     }
   }
 
-  animate(time: number, taken: ReadonlySet<number>, traffic: readonly Traffic[]): void {
+  private moveShots(bullets: readonly Bullet[], blasts: readonly Blast[]): void {
+    const unlit = (color: number) => new THREE.MeshBasicMaterial({ color, fog: false, transparent: true });
+    while (this.tracers.length < bullets.length) {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), unlit(0xffffff));
+      this.root.add(mesh);
+      this.tracers.push(mesh);
+    }
+    this.tracers.forEach((mesh, i) => {
+      const b = bullets[i];
+      mesh.visible = b !== undefined;
+      if (!b) return;
+      mesh.position.set(b.pos[0], b.pos[1], -b.pos[2]);
+      mesh.scale.setScalar(b.mine ? 1 : 1.8);
+      (mesh.material as THREE.MeshBasicMaterial).color.set(b.mine ? 0x8ff4ff : 0xff7020);
+    });
+    while (this.blasts.length < blasts.length) {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), unlit(0xffa030));
+      this.root.add(mesh);
+      this.blasts.push(mesh);
+    }
+    this.blasts.forEach((mesh, i) => {
+      const b = blasts[i];
+      mesh.visible = b !== undefined;
+      if (!b) return;
+      mesh.position.set(b.pos[0], b.pos[1], -b.pos[2]);
+      mesh.scale.setScalar(3 + 30 * b.age);
+      (mesh.material as THREE.MeshBasicMaterial).opacity = 1 - b.age / BLAST_TIME;
+    });
+  }
+
+  animate(time: number, taken: ReadonlySet<number>, traffic: readonly Traffic[],
+          bullets: readonly Bullet[], blasts: readonly Blast[]): void {
     this.moveTraffic(traffic);
+    this.moveShots(bullets, blasts);
     this.coins.forEach((coin, i) => {
       coin.visible = !taken.has(i);
       coin.rotation.y = time * 3 + i;

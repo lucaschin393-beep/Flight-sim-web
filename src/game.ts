@@ -1,5 +1,6 @@
 /** Game state and the per-frame rules: flying, landing, crashing, wings, maps. No DOM or WebGL here. */
 import { AIRCRAFT } from './aircraft';
+import { Combat, HULL } from './combat';
 import type { Aircraft } from './aircraft';
 import { CITY_FLEET, COIN_RADIUS, COIN_VALUE } from './fleet';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
@@ -40,6 +41,7 @@ export interface Controls {
   roll: number; // +1 bank right
   throttle: number; // +1 more
   brake: boolean;
+  fire?: boolean; // guns, in World 2
 }
 
 const RED = [255, 90, 80] as const;
@@ -80,6 +82,9 @@ export class Game {
   takenCoins = new Set<number>();
   /** The oncoming plane you flew into, which is gone from the sky. */
   private wrecked: number | null = null;
+  combat = new Combat();
+  private trafficKey = '';
+  private trafficNow: Traffic[] = [];
   /** The free flight aircraft, put back when you leave City Run. */
   private freeSpec: Aircraft = AIRCRAFT[0];
   private crashInWater = false;
@@ -153,7 +158,8 @@ export class Game {
     this.world = new CityWorld(LEVELS[this.levelIndex]);
     this.landedAt = null;
     this.restart();
-    this.notify(`World ${worldOf(index) + 1}, level ${(index % LEVELS_PER_WORLD) + 1}: land at ${LEVELS[index].destination}`, 4);
+    const guns = worldOf(index) === 1 ? '  -  hold F to shoot the enemy planes' : '';
+    this.notify(`World ${worldOf(index) + 1}, level ${(index % LEVELS_PER_WORLD) + 1}: land at ${LEVELS[index].destination}${guns}`, 4);
   }
 
   /** Enter City Run at the first level not yet beaten, or go back to free flight. */
@@ -196,6 +202,7 @@ export class Game {
     const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
     return {
       coins: this.hangar.coins,
+      guns: worldOf(this.levelIndex) === 1 ? { hull: this.combat.hull, max: HULL } : null,
       // metres to an oncoming plane that is on your line, or null
       warning: this.traffic.map((t) => [t.pos[0] - x, t.pos[1] - y, t.pos[2] - z])
         .filter(([dx, dy, dz]) => dz > 0 && dz < 600 && Math.abs(dx) < 30 && Math.abs(dy) < 20)
@@ -231,7 +238,14 @@ export class Game {
   get traffic(): Traffic[] {
     if (this.levelIndex === null || worldOf(this.levelIndex) !== 1) return [];
     const count = 2 + Math.floor((this.levelIndex % LEVELS_PER_WORLD) / 2);
-    return trafficAt(LEVELS[this.levelIndex], count, this.levelTime).filter((t) => t.id !== this.wrecked);
+    // Several things ask each frame: work it out once per moment and set of casualties.
+    const key = `${this.levelIndex}/${this.levelTime}/${this.wrecked}/${this.combat.downed.size}`;
+    if (this.trafficKey !== key) {
+      this.trafficKey = key;
+      this.trafficNow = trafficAt(LEVELS[this.levelIndex], count, this.levelTime)
+        .filter((t) => t.id !== this.wrecked && !this.combat.downed.has(t.id));
+    }
+    return this.trafficNow;
   }
 
   /** Did the plane fly into oncoming traffic during this frame? */
@@ -247,6 +261,23 @@ export class Game {
         this.status = { text: 'CRASHED - hit another plane!', color: RED, hint: 'Press R to try again' };
         return;
       }
+    }
+  }
+
+  /** Both sides' guns: only in World 2. */
+  private shoot(dt: number, firing: boolean): void {
+    if (this.levelIndex === null || worldOf(this.levelIndex) !== 1) return;
+    const { plane, world, sounds, combat } = this;
+    const events = combat.update(dt, {
+      playerPos: plane.pos, playerForward: plane.basis[0], playerSpeed: plane.speed,
+      playerRadius: plane.spec.boundingRadius, firing, traffic: this.traffic,
+      solid: (p) => world.solidAt(p),
+    });
+    if (events.fired) sounds.shot();
+    if (events.killed) sounds.boom();
+    if (events.hit) {
+      sounds.wingSnap();
+      if (combat.hull === 0) this.status = { text: 'CRASHED - shot down!', color: RED, hint: 'Press R to try again' };
     }
   }
 
@@ -383,6 +414,7 @@ export class Game {
     this.levelDone = false;
     this.takenCoins = new Set();
     this.wrecked = null;
+    this.combat = new Combat();
     if (this.levelIndex !== null) {
       this.plane.startAt(LEVELS[this.levelIndex].start);
     } else if (this.landedAt && this.status && this.status.text.startsWith('Landed')) {
@@ -441,6 +473,7 @@ export class Game {
         }
       }
       if (this.status === null) this.checkTraffic(prevPos, dt);
+      if (this.status === null) this.shoot(dt, input.fire ?? false);
       if (this.status === null) this.checkBounds();
     }
 

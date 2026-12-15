@@ -130,6 +130,7 @@ function controls(): Controls {
     roll: held('KeyD') - held('KeyA'),
     throttle: held('ShiftLeft', 'ShiftRight', 'KeyE', 'ArrowUp') - held('ControlLeft', 'ControlRight', 'KeyQ', 'ArrowDown'),
     brake: down.has('KeyB'),
+    fire: down.has('KeyF'),
   };
 }
 
@@ -151,6 +152,7 @@ function frame(now: number): void {
     wingPieces: game.wingPieces,
     takenCoins: game.takenCoins,
     traffic: game.traffic,
+    combat: game.combat,
     time: now / 1000,
   });
   hud.draw({
