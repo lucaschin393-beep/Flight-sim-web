@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
-import { ENEMY_HULL, HULL } from '../src/combat';
+import { Combat, ENEMY_HULL, HULL, aimAt } from '../src/combat';
 import { TRAFFIC_HALF_SPAN, trafficAt } from '../src/traffic';
 import { Game } from '../src/game';
 import type { Controls, Hangar } from '../src/game';
@@ -282,7 +282,7 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(count(20).some((t) => !t.enemy)).toBe(true);
   });
 
-  it('fires your bullets straight along the nose, with no aiming help', () => {
+  it('does not bend bullets toward an enemy beside the crosshair', () => {
     const { game, enemy } = faceEnemy(300);
     // Line up 20 m to the side of the enemy: close, but the bullets must not bend toward it.
     game.plane.pos = [enemy.pos[0] + 20, enemy.pos[1], enemy.pos[2] - 300];
@@ -292,6 +292,23 @@ describe('city run', { timeout: 60_000 }, () => {
     bullet.velocity.forEach((v, i) => expect(v / speed).toBeCloseTo(forward[i], 6));
     play(game, () => ({ ...idle, fire: true }), 1.5);
     expect(game.combat.downed.has(enemy.id)).toBe(false);
+  });
+
+  it('sends bullets at what is under the crosshair, seen from the camera', () => {
+    // The camera is 10 m up and 30 m back; the crosshair marks a point 400 m down the nose.
+    const eye = [0, 10, -30] as const, sight = [0, 0, 400] as const;
+    // 60 m out, a plane right under the crosshair is 8.6 m above the nose line: too far to hit by
+    // firing straight off the nose, but it is what you are looking at, so the guns aim for it.
+    const y = 10 - (10 * 90) / 430;
+    const enemy = { id: 1, lane: 0, enemy: true, pos: [0, y, 60] as const, heading: [0, 0, -1] as const };
+    expect(aimAt(eye, sight, [enemy])).toEqual(enemy.pos);
+    const aside = { ...enemy, pos: [12, y, 60] as const }; // not under the crosshair
+    expect(aimAt(eye, sight, [aside])).toEqual(sight);
+    const combat = new Combat();
+    const scene = { playerPos: [0, 0, 0] as const, playerForward: [0, 0, 1] as const, playerSpeed: 60, playerRadius: 5,
+      traffic: [enemy], solid: () => false, sightFrom: eye, sightTo: sight };
+    for (let i = 0; i < 40; i++) combat.update(1 / 60, { ...scene, firing: true });
+    expect(combat.downed.has(1)).toBe(true);
   });
 
   it('shows a crosshair where the guns point, only in Worlds 2 and 3', () => {

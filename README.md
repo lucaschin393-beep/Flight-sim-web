@@ -87,8 +87,8 @@ Skyline and Grand Tour. World 2, **Neon Nights**, is flown after dark with oncom
 **Crimson Dusk**, has twice as many planes, mostly fighters that shoot faster, and far harder turns
 between the gaps. Each world opens when you finish the one before. Press `O` to switch worlds. In Worlds 2 and 3 planes fly toward you through the gaps, keeping to one
 side. Big airliners must be avoided. Black and red fighters shoot at you: hold `F` to shoot back (three
-hits bring one down), or weave to dodge. Five hits and you are shot down. Your bullets fly dead straight from the
-nose with no aiming help: the green crosshair shows where they go. Each one unlocks when you land the one before it; `N` cycles through the
+hits bring one down), or weave to dodge. Five hits and you are shot down. Your bullets fly dead straight, with no homing,
+at whatever is under the green crosshair. Each one unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
 City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it

@@ -6,13 +6,14 @@ import type { Vec3 } from './vec';
 export const HULL = 5; // hits you can take
 export const ENEMY_HULL = 3;
 const GUN_INTERVAL = 0.15; // s between your shots
-const GUN_SPEED = 320; // m/s, on top of the plane's own speed
+const GUN_SPEED = 700; // m/s, on top of the plane's own speed: fast, so there is little need to lead
 const ENEMY_BULLET_SPEED = 130;
 const ENEMY_RANGE = [70, 500] as const; // metres ahead of you within which they open fire
 const ENEMY_HIT_RADIUS = 7; // how close your bullet must pass an enemy
 /** How far ahead of the nose the crosshair is drawn: your bullets pass through that point. */
 export const AIM_DISTANCE = 400;
-const LIFE = 2.5; // s a bullet flies
+const LIFE = 1.2; // s one of your bullets flies
+const ENEMY_LIFE = 4; // s an enemy bullet flies (they are slower)
 export const BLAST_TIME = 0.7;
 
 export interface Bullet {
@@ -34,6 +35,9 @@ export interface Scene {
   playerSpeed: number;
   playerRadius: number;
   firing: boolean;
+  /** The eye looking through the crosshair, and the point the crosshair marks (see aimAt). */
+  sightFrom?: Vec3;
+  sightTo?: Vec3;
   traffic: readonly Traffic[];
   solid(p: Vec3): boolean; // inside a building?
 }
@@ -43,6 +47,23 @@ export interface Events {
   fired: boolean;
   hit: boolean; // you were hit
   killed: boolean;
+}
+
+/**
+ * Where your guns should send a bullet: the nearest enemy that sits under the crosshair (within its
+ * hit radius of the line of sight from the eye through the crosshair), or else the crosshair's own
+ * point. Aiming down the line of sight like this, rather than straight off the nose, means what you
+ * see under the crosshair is what you hit, even though the camera sits behind and above the guns.
+ */
+export function aimAt(eye: Vec3, sight: Vec3, enemies: readonly Traffic[]): Vec3 {
+  const ray = normalize(sub(sight, eye));
+  let best: Vec3 = sight, bestAlong = Infinity;
+  for (const e of enemies) {
+    const along = dot(sub(e.pos, eye), ray);
+    if (along <= 0 || along >= bestAlong) continue;
+    if (dist(e.pos, add(eye, scale(ray, along))) < ENEMY_HIT_RADIUS) [best, bestAlong] = [e.pos, along];
+  }
+  return best;
 }
 
 /** Closest distance from `p` to the segment a-b. */
@@ -75,8 +96,12 @@ export class Combat {
       this.cooldown = GUN_INTERVAL;
       const pos = add(playerPos, scale(playerForward, scene.playerRadius));
       const speed = GUN_SPEED + scene.playerSpeed;
-      // Straight out along the nose: no aiming help.
-      this.bullets.push({ pos, velocity: scale(playerForward, speed), mine: true, age: 0 });
+      // Straight at what the crosshair is over (no homing: a bullet never changes course).
+      const target = scene.sightFrom && scene.sightTo ? aimAt(scene.sightFrom, scene.sightTo, enemies) : null;
+      const toward = target ? normalize(sub(target, pos)) : playerForward;
+      // Never fire backwards or far off the nose, whatever the camera is doing.
+      const aim = dot(toward, playerForward) > 0.9 ? toward : playerForward;
+      this.bullets.push({ pos, velocity: scale(aim, speed), mine: true, age: 0 });
       events.fired = true;
     }
 
@@ -120,7 +145,7 @@ export class Combat {
           return false;
         }
       }
-      return b.age < LIFE && b.pos[1] > 0 && !scene.solid(b.pos);
+      return b.age < (b.mine ? LIFE : ENEMY_LIFE) && b.pos[1] > 0 && !scene.solid(b.pos);
     });
 
     for (const blast of this.blasts) blast.age += dt;
