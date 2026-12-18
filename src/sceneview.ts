@@ -66,7 +66,7 @@ function planeGeometries(spec: Aircraft): PlaneGeometries {
     coreGear: polysToGeometry(spec.gearMesh.filter((p) => !inWing.has(p))),
     wing: { left: polysToGeometry(split('left', false)), right: polysToGeometry(split('right', false)) },
     wingGear: { left: polysToGeometry(split('left', true)), right: polysToGeometry(split('right', true)) },
-    prop: spec.propeller ? polysToGeometry(spec.propPolys(0)) : null,
+    prop: spec.propeller ? polysToGeometry(spec.propeller(0)) : null, // one propeller, on its own hub
   };
   planeGeometryCache.set(spec, g);
   return g;
@@ -78,7 +78,7 @@ class PlaneView {
   private readonly gearParts: THREE.Mesh[] = [];
   private readonly wingL: THREE.Object3D[] = [];
   private readonly wingR: THREE.Object3D[] = [];
-  private readonly prop: THREE.Mesh | null;
+  private readonly props: THREE.Mesh[] = [];
   private readonly flame: THREE.Mesh | null;
 
   constructor(readonly spec: Aircraft, material: THREE.Material, flameMaterial: THREE.Material | null,
@@ -98,7 +98,14 @@ class PlaneView {
     this.gearParts.push(gl, gr);
     this.wingL.push(gl);
     this.wingR.push(gr);
-    this.prop = g.prop ? mesh(g.prop) : null;
+    // Each propeller spins about its own hub (a twin has one on each wing).
+    if (g.prop) {
+      for (const [x, y] of spec.propHubs) {
+        const prop = mesh(g.prop);
+        prop.position.set(x, y, 0);
+        this.props.push(prop);
+      }
+    }
     this.flame = spec.exhaust && flameMaterial ? new THREE.Mesh(new THREE.BufferGeometry(), flameMaterial) : null;
     if (this.flame) {
       this.flame.frustumCulled = false;
@@ -115,7 +122,7 @@ class PlaneView {
     this.gearParts.forEach((m) => { m.visible = gearOut; });
     this.wingL.forEach((m) => { m.visible = m.visible && plane.wingLost !== 'left'; });
     this.wingR.forEach((m) => { m.visible = m.visible && plane.wingLost !== 'right'; });
-    if (this.prop) this.prop.rotation.z = plane.propAngle;
+    for (const prop of this.props) prop.rotation.z = plane.propAngle;
     if (this.flame) {
       const polys = plane.spec.flamePolys(plane.throttle, plane.propAngle);
       this.flame.visible = polys.length > 0;

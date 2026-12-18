@@ -1,7 +1,8 @@
 /** The selectable aircraft: handling numbers, mesh and camera settings for each. */
 import * as cfg from './config';
 import {
-  airlinerMesh, biplaneMesh, exhaustFlame, jetMesh, propeller as makePropeller, trainerMesh,
+  airlinerMesh, biplaneMesh, cargoMesh, exhaustFlame, gliderMesh, interceptorMesh, jetMesh, propeller as makePropeller,
+  shift, stuntMesh, trainerMesh,
 } from './meshes';
 import type { Model, Poly } from './meshes';
 import type { Vec3 } from './vec';
@@ -35,6 +36,8 @@ export function samplePoints(polys: Poly[], count: number): Vec3[] {
 export interface AircraftOptions {
   model: Model;
   propeller?: ((angle: number) => Poly[]) | null;
+  /** [x, y] of each propeller hub, when it is not on the nose (twin engines). */
+  propHubs?: readonly (readonly [number, number])[];
   minSpeed: number;
   maxSpeed: number;
   stallSpeed: number;
@@ -67,6 +70,7 @@ export class Aircraft {
   readonly mesh: Poly[];
   readonly gearMesh: Poly[];
   readonly propeller: ((angle: number) => Poly[]) | null;
+  readonly propHubs: readonly (readonly [number, number])[];
   readonly minSpeed: number;
   readonly maxSpeed: number;
   readonly stallSpeed: number;
@@ -102,6 +106,7 @@ export class Aircraft {
     this.mesh = o.model.body;
     this.gearMesh = o.model.gear;
     this.propeller = o.propeller ?? null;
+    this.propHubs = o.propHubs ?? [[0, 0]];
     this.minSpeed = o.minSpeed;
     this.maxSpeed = o.maxSpeed;
     this.stallSpeed = o.stallSpeed;
@@ -186,7 +191,9 @@ export class Aircraft {
   }
 
   propPolys(angle: number): Poly[] {
-    return this.propeller ? this.propeller(angle) : [];
+    const { propeller } = this;
+    if (!propeller) return [];
+    return this.propHubs.flatMap(([x, y]) => shift(propeller(angle), x, y, 0));
   }
 }
 
@@ -214,5 +221,30 @@ export const AIRCRAFT: Aircraft[] = [
     groundClearance: 3.4, chaseDistance: 60.0, chaseHeight: 16.0, eye: [2.2, 14.0],
     pitchRate: 0.45, rollRate: 0.7, controlSpeed: 80.0, bankNoseDrop: 0.3,
     turnFactor: 1.0, maxTurnRate: 0.35, maxPitch: 0.6, maxRoll: 0.9,
+  }),
+  new Aircraft('Zephyr motor-glider', {
+    model: gliderMesh(), propeller: (a) => makePropeller(a, 4.05, 0.8), wingZone: [0.9, -0.7, 0.8],
+    minSpeed: 18, maxSpeed: 48, stallSpeed: 14, drag: 0.0009, landSpeed: 32,
+    chaseDistance: 24, chaseHeight: 6, eye: [0.7, 1.6],
+    pitchRate: 0.7, rollRate: 1.0, controlSpeed: 30, turnFactor: 2.0, maxTurnRate: 0.8,
+  }),
+  new Aircraft('Mule cargo twin', {
+    model: cargoMesh(), propeller: (a) => makePropeller(a, 2.5, 1.3), propHubs: [[-3.2, 0.85], [3.2, 0.85]],
+    engine: 'radial', wingZone: [1.4, -1.2, 1.5], groundClearance: 1.9,
+    minSpeed: 30, maxSpeed: 75, stallSpeed: 24, drag: 0.0006, landSpeed: 42,
+    chaseDistance: 30, chaseHeight: 9, eye: [1.4, 4.6],
+    pitchRate: 0.55, rollRate: 0.9, controlSpeed: 45, turnFactor: 1.4, maxTurnRate: 0.5, maxRoll: 1.0,
+  }),
+  new Aircraft('Vortex stunt plane', {
+    model: stuntMesh(), propeller: (a) => makePropeller(a, 3.65, 1.0), wingZone: [0.9, -0.9, 0.9],
+    minSpeed: 30, maxSpeed: 95, stallSpeed: 22, drag: 0.0005, landSpeed: 50,
+    chaseDistance: 16, chaseHeight: 5, eye: [0.8, 0.9],
+    pitchRate: 1.5, rollRate: 4.0, controlSpeed: 40, turnFactor: 3.0, maxTurnRate: 1.4, maxRoll: 1.5,
+  }),
+  new Aircraft('Arrow interceptor', {
+    model: interceptorMesh(), exhaust: [-6.25, 0.05, 0.5], engine: 'jet', wingZone: [1.6, -6.0, 0.5],
+    groundClearance: 1.35, chaseDistance: 30, chaseHeight: 7.5, eye: [1.0, 3.0],
+    minSpeed: 60, maxSpeed: 300, stallSpeed: 50, drag: 0.00015, landSpeed: 88,
+    pitchRate: 1.1, rollRate: 3.2, controlSpeed: 110, turnFactor: 1.6, maxTurnRate: 0.9, maxRoll: 1.5,
   }),
 ];

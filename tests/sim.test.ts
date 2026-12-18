@@ -164,6 +164,29 @@ describe('aircraft', () => {
     expect(speeds['Falcon jet']).toBeGreaterThan(2 * speeds['Barnstormer biplane']);
   });
 
+  it('has eight aircraft, each with its own name and model, and wings it can lose', () => {
+    expect(AIRCRAFT.length).toBe(8);
+    expect(new Set(AIRCRAFT.map((s) => s.name)).size).toBe(8);
+    for (const spec of AIRCRAFT) {
+      for (const side of ['left', 'right'] as const) expect(spec.lostWingPolys[side].length, `${spec.name} ${side}`).toBeGreaterThan(0);
+      expect(spec.hitPoints.some((p) => spec.isWingPoint(p)), spec.name).toBe(true);
+      expect(spec.hitPoints.some((p) => !spec.isWingPoint(p)), spec.name).toBe(true);
+      expect(spec.landSpeed, spec.name).toBeGreaterThan(spec.stallSpeed);
+      expect(spec.rotateSpeed, spec.name).toBeLessThan(cfg.MAX_GROUND_SPEED);
+    }
+  });
+
+  it('the new planes have their own character', () => {
+    const named = (n: string) => AIRCRAFT.find((s) => s.name.startsWith(n))!;
+    expect(named('Arrow').maxSpeed).toBe(Math.max(...AIRCRAFT.map((s) => s.maxSpeed)));
+    expect(named('Vortex').rollRate).toBe(Math.max(...AIRCRAFT.map((s) => s.rollRate)));
+    expect(named('Zephyr').landSpeed).toBe(Math.min(...AIRCRAFT.map((s) => s.landSpeed)));
+    // The twin's two propellers sit out on the wings, one each side.
+    const hubs = named('Mule').propPolys(0).map((p) => p.verts[0][0]);
+    expect(Math.min(...hubs)).toBeLessThan(-2);
+    expect(Math.max(...hubs)).toBeGreaterThan(2);
+  });
+
   it('switching keeps the position', () => {
     const p = new Plane();
     fly(p, 1);

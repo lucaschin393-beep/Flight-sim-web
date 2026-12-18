@@ -30,7 +30,7 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `Shift` / `Ctrl` (or `E` / `Q`, `↑` / `↓`) | Throttle up / down |
 | `G` | Landing gear up / down (can't be raised on the ground) |
 | `B` (hold) | Air brake (wheel brake on the ground) |
-| `C` (or `1`–`4`) | Change aircraft |
+| `C` (or `1`–`8`) | Change aircraft |
 | `N` (or `F1`–`F5`) | Change map |
 | `Space` / `Esc` | Pause / resume |
 | `P` | Change view (3rd person ⇄ 1st person) |
@@ -55,6 +55,10 @@ Set `INVERT_PITCH` in `src/config.ts` if you prefer `W` = climb.
 | `2` | Barnstormer biplane | Slow, light and nimble |
 | `3` | Falcon jet | Very fast, snappy roll, high landing speed; afterburner flame and roar |
 | `4` | Atlas airliner | Big, heavy, sluggish; needs wide turns and gentle inputs |
+| `5` | Zephyr motor-glider | Huge thin wings, very slow and floaty; lands at a crawl |
+| `6` | Mule cargo twin | Two engines, high wing, heavy; steady but slow to turn |
+| `7` | Vortex stunt plane | Tiny and twitchy: the fastest roll of all, made for aerobatics |
+| `8` | Arrow interceptor | Delta wing, the fastest plane in the game; afterburner; lands very fast |
 
 ## Maps
 
@@ -130,8 +134,8 @@ index.html           page, start screen and the two canvases (3D view + HUD)
 src/main.ts          browser entry: keyboard, resize, animation loop
 src/game.ts          game state and per-frame rules (no DOM / WebGL)
 src/plane.ts         flight model, collision points, wing loss
-src/aircraft.ts      the four aircraft: handling, models, engine and wing data
-src/meshes.ts        low-poly shape builders and the four aircraft models
+src/aircraft.ts      the eight aircraft: handling, models, engine and wing data
+src/meshes.ts        low-poly shape builders and the aircraft models
 src/maps.ts          the five maps and the land/water height field
 src/levels.ts        City Run level layouts and the city world
 src/traffic.ts       World 2's oncoming planes

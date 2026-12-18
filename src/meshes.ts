@@ -327,3 +327,113 @@ export function exhaustFlame(throttle: number, t: number, z: number, y: number, 
   }
   return polys;
 }
+
+/** Move polygons by (dx, dy, dz). */
+export function shift(polys: Poly[], dx: number, dy: number, dz: number): Poly[] {
+  return polys.map((p) => ({ ...p, verts: p.verts.map(([x, y, z]) => [x + dx, y + dy, z + dz] as Vec3) }));
+}
+
+/** Motor-glider: a slim pod, very long thin wings and a T-tail. */
+export function gliderMesh(): Model {
+  const white: RGB = [244, 244, 246], orange: RGB = [236, 120, 40], grey: RGB = [196, 200, 206];
+  const glass: RGB = [50, 84, 120], dark: RGB = [44, 46, 52];
+  const body: Poly[] = [];
+  body.push(...loft([[3.6, 0.15, 0.15, 0.0], [3.3, 0.42, 0.45, 0.0], [2.2, 0.5, 0.58, 0.0], [0.4, 0.44, 0.52, 0.05],
+    [-1.6, 0.22, 0.26, 0.15], [-4.4, 0.08, 0.12, 0.25]], 10, (_k, i) => ([6, 7, 8].includes(i) ? grey : white)));
+  body.push(...loft([[3.0, 0.05, 0.05, 0.35], [2.4, 0.38, 0.3, 0.42], [1.0, 0.42, 0.34, 0.46], [-0.2, 0.05, 0.05, 0.4]],
+    8, () => glass)); // long canopy
+  body.push(...loft([[3.8, 0.02, 0.02, 0.0], [3.6, 0.13, 0.13, 0.0], [4.05, 0.04, 0.04, 0.0]], 8, () => dark)); // spinner
+  const wing: WingSpec = { x0: 0.3, span: 8.5, le: [0.6, 0.25], te: [-0.5, -0.15], y: [0.35, 0.95], thick: [0.14, 0.05] };
+  for (const side of [1, -1]) {
+    body.push(...wingPanel(0.0, 0.88, side, white, wing));
+    body.push(...wingPanel(0.88, 1.0, side, orange, wing));
+  }
+  body.push(...finPanel(white, { y: [0.3, 1.9], le: [-3.3, -3.9], te: [-4.5, -4.4], w: [0.06, 0.04] }));
+  const stab: WingSpec = { x0: 0.05, span: 1.6, le: [-3.85, -4.05], te: [-4.45, -4.4], y: [1.9, 1.9], thick: [0.07, 0.05] };
+  for (const side of [1, -1]) body.push(...wingPanel(0.0, 1.0, side, orange, stab));
+  const gear: Poly[] = [];
+  gear.push(...box(0, -0.6, 0.3, 0.08, 0.3, 0.12, dark), ...wheel(0, -0.72, 0.3, 0.28, 0.16)); // single main wheel
+  gear.push(...box(0, -0.45, 2.6, 0.06, 0.3, 0.08, dark), ...wheel(0, -0.78, 2.6, 0.2, 0.1)); // nose wheel
+  for (const side of [1, -1]) gear.push(...box(side * 7.6, 0.6, 0.0, 0.08, 0.4, 0.08, dark)); // wingtip skids
+  return { body, gear };
+}
+
+/** Twin-engine cargo plane: a fat body, high wing, two engines and an upswept tail. */
+export function cargoMesh(): Model {
+  const olive: RGB = [110, 122, 86], light: RGB = [150, 160, 120], dark: RGB = [44, 46, 52], glass: RGB = [40, 62, 90];
+  const body: Poly[] = [];
+  body.push(...loft([[6.0, 0.4, 0.4, 0.1], [5.4, 1.0, 1.0, 0.0], [4.2, 1.25, 1.25, 0.0], [-2.0, 1.25, 1.25, 0.0],
+    [-4.5, 0.8, 0.85, 0.5], [-6.6, 0.25, 0.3, 1.0]], 10, (_k, i) => ([6, 7, 8].includes(i) ? light : olive)));
+  body.push(...loft([[5.6, 0.05, 0.05, 0.75], [5.15, 0.85, 0.42, 0.9], [4.5, 0.95, 0.45, 1.0], [4.0, 0.05, 0.05, 1.1]],
+    8, () => glass)); // cockpit windows
+  const wing: WingSpec = { x0: 1.0, span: 8.0, le: [1.4, 1.0], te: [-1.1, -0.6], y: [1.25, 1.35], thick: [0.36, 0.16] };
+  for (const side of [1, -1]) {
+    body.push(...wingPanel(0.0, 1.0, side, olive, wing));
+    body.push(...loft([[2.4, 0.2, 0.2, 0.85], [2.1, 0.5, 0.52, 0.85], [-0.4, 0.5, 0.52, 0.85], [-1.4, 0.2, 0.25, 0.95]],
+      8, (k) => (k === 0 ? dark : olive), side * 3.2)); // engine nacelle
+  }
+  const stab: WingSpec = { x0: 0.2, span: 3.4, le: [-4.6, -5.6], te: [-6.4, -6.5], y: [1.1, 1.3], thick: [0.2, 0.08] };
+  for (const side of [1, -1]) body.push(...wingPanel(0.0, 1.0, side, olive, stab));
+  body.push(...finPanel(olive, { y: [1.0, 4.0], le: [-3.8, -5.6], te: [-6.5, -6.7], w: [0.14, 0.06] }));
+  const gear: Poly[] = [];
+  for (const side of [1, -1]) {
+    gear.push(...box(side * 1.15, -1.3, -0.3, 0.15, 0.5, 0.2, dark));
+    gear.push(...wheel(side * 1.3, -1.5, -0.3, 0.4, 0.3), ...wheel(side * 1.3, -1.5, 0.6, 0.4, 0.3));
+  }
+  gear.push(...box(0, -1.2, 4.3, 0.1, 0.6, 0.12, dark), ...wheel(0, -1.5, 4.3, 0.34, 0.2));
+  return { body, gear };
+}
+
+/** Aerobatic stunt plane: short and stubby, big control surfaces, a sunburst paint job. */
+export function stuntMesh(): Model {
+  const red: RGB = [214, 36, 48], white: RGB = [245, 245, 245], blue: RGB = [30, 60, 150], glass: RGB = [50, 80, 120];
+  const dark: RGB = [44, 46, 52];
+  const body: Poly[] = [];
+  body.push(...loft([[3.1, 0.25, 0.25, 0.0], [2.8, 0.55, 0.55, 0.0], [1.8, 0.62, 0.64, 0.0], [0.2, 0.55, 0.62, 0.05],
+    [-1.6, 0.32, 0.38, 0.15], [-3.1, 0.1, 0.15, 0.25]], 10, (k, i) => (k <= 1 ? red : i % 2 ? white : red)));
+  body.push(...loft([[1.2, 0.05, 0.05, 0.6], [0.8, 0.42, 0.34, 0.68], [-0.2, 0.44, 0.38, 0.7], [-0.9, 0.05, 0.05, 0.62]],
+    8, () => glass)); // bubble canopy
+  body.push(...loft([[3.3, 0.02, 0.02, 0.0], [3.1, 0.2, 0.2, 0.0], [3.6, 0.05, 0.05, 0.0]], 8, () => blue)); // spinner
+  const wing: WingSpec = { x0: 0.4, span: 3.4, le: [0.9, 0.7], te: [-0.9, -0.6], y: [-0.1, -0.05], thick: [0.26, 0.14] };
+  for (const side of [1, -1]) {
+    body.push(...wingPanel(0.0, 0.33, side, white, wing));
+    body.push(...wingPanel(0.33, 0.66, side, red, wing));
+    body.push(...wingPanel(0.66, 1.0, side, white, wing));
+  }
+  const stab: WingSpec = { x0: 0.1, span: 1.6, le: [-2.3, -2.7], te: [-3.2, -3.1], y: [0.25, 0.25], thick: [0.1, 0.06] };
+  for (const side of [1, -1]) body.push(...wingPanel(0.0, 1.0, side, red, stab));
+  body.push(...finPanel(blue, { y: [0.3, 1.8], le: [-2.0, -2.8], te: [-3.2, -3.3], w: [0.07, 0.04] }));
+  const gear: Poly[] = [];
+  for (const side of [1, -1]) {
+    gear.push(...box(side * 0.6, -0.5, 1.0, 0.08, 0.5, 0.1, dark));
+    gear.push(...wheel(side * 0.75, -0.75, 1.0, 0.28, 0.16));
+  }
+  gear.push(...box(0, -0.15, -2.9, 0.06, 0.1, 0.3, dark)); // tail skid
+  return { body, gear };
+}
+
+/** Delta-wing interceptor: a long needle nose, a big triangle wing and one fin. */
+export function interceptorMesh(): Model {
+  const steel: RGB = [92, 104, 124], light: RGB = [150, 160, 176], yellow: RGB = [240, 200, 40];
+  const dark: RGB = [40, 42, 48], glass: RGB = [70, 110, 150];
+  const body: Poly[] = [];
+  body.push(...loft([[8.2, 0.03, 0.03, 0.0], [6.0, 0.35, 0.35, 0.0], [3.0, 0.7, 0.65, 0.05], [-2.0, 0.8, 0.7, 0.05],
+    [-5.6, 0.62, 0.55, 0.05], [-6.2, 0.55, 0.5, 0.05]], 10, (k, i) => (k >= 4 ? dark : [6, 7, 8].includes(i) ? light : steel)));
+  body.push(...loft([[4.4, 0.05, 0.05, 0.5], [3.7, 0.4, 0.35, 0.68], [2.4, 0.46, 0.4, 0.74], [1.2, 0.05, 0.05, 0.62]],
+    8, () => glass));
+  const wing: WingSpec = { x0: 0.6, span: 4.6, le: [2.4, -4.4], te: [-5.8, -5.6], y: [-0.1, -0.3], thick: [0.3, 0.06] };
+  for (const side of [1, -1]) {
+    body.push(...wingPanel(0.0, 0.85, side, steel, wing));
+    body.push(...wingPanel(0.85, 1.0, side, yellow, wing));
+    body.push(...box(side * 0.95, -0.25, 1.6, 0.55, 0.6, 2.2, dark)); // intakes
+  }
+  body.push(...finPanel(steel, { y: [0.6, 3.2], le: [-2.6, -5.0], te: [-5.9, -6.1], w: [0.12, 0.05] }));
+  body.push(...finPanel(yellow, { y: [2.6, 3.2], le: [-4.6, -5.0], te: [-5.95, -6.1], w: [0.13, 0.06] })); // fin tip
+  const gear: Poly[] = [];
+  gear.push(...box(0, -0.75, 4.2, 0.08, 0.6, 0.1, dark), ...wheel(0, -1.05, 4.2, 0.26, 0.14));
+  for (const side of [1, -1]) {
+    gear.push(...box(side * 1.6, -0.75, -2.2, 0.08, 0.7, 0.12, dark));
+    gear.push(...wheel(side * 1.6, -1.05, -2.2, 0.3, 0.2));
+  }
+  return { body, gear };
+}

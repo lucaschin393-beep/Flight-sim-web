@@ -15,7 +15,7 @@ const HELP = [
   'Shift / Ctrl (or E / Q, Up / Down)   throttle up / down',
   'G   landing gear up / down',
   'B (hold)   air brake - slows you down',
-  'C or 1-4   change aircraft',
+  'C or 1-8   change aircraft',
   'N or F1-F5   change map',
   'L   City Run levels on / off (N: unlocked levels)',
   'Space or Esc   pause / resume',
