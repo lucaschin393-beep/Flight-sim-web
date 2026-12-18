@@ -90,8 +90,11 @@ export function trafficAt(level: Level, count: number, time: number, world = 1):
   return out;
 }
 
+/** Half sizes of the boxes (round the plane's centre, lined up with the world axes) you can fly into. */
+export const trafficBoxes = (plane: Traffic): readonly Vec3[] => (plane.enemy ? FIGHTER_BOXES : AIRLINER_BOXES);
+
 /** Whether any of these world points is inside the traffic plane. */
 export function hitsTraffic(plane: Traffic, points: readonly Vec3[]): boolean {
-  const boxes = plane.enemy ? FIGHTER_BOXES : AIRLINER_BOXES;
+  const boxes = trafficBoxes(plane);
   return points.some((p) => boxes.some((half) => half.every((h, i) => Math.abs(p[i] - plane.pos[i]) <= h)));
 }

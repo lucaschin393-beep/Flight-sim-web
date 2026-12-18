@@ -6,6 +6,8 @@ import * as cfg from './config';
 import type { Explosion, Piece } from './explosion';
 import { facadeGeometries, facadeMaterials, LevelMarkers } from './cityview';
 import { CityWorld } from './levels';
+import { collectHitboxes } from './hitboxes';
+import type { HitboxInput } from './hitboxes';
 import type { Traffic } from './traffic';
 import type { Combat } from './combat';
 import { particleLook } from './explosion';
@@ -39,6 +41,8 @@ export interface Frame {
   wingPieces: readonly Piece[];
   takenCoins: ReadonlySet<number>;
   traffic: readonly Traffic[];
+  /** Set to draw the hitboxes. */
+  hitboxes: HitboxInput | null;
   combat: Combat;
   time: number;
 }
@@ -159,6 +163,11 @@ export class SceneView {
   private readonly scene = new THREE.Scene();
   private readonly facades = [0, 1, 2].map((theme) => facadeMaterials(theme));
   private readonly markers = new LevelMarkers(this.scene);
+  // Drawn over everything (no depth test), so a box inside a building still shows.
+  private readonly hitLines = new THREE.LineSegments(new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, opacity: 0.85, fog: false }));
+  private readonly hitDots = new THREE.Points(new THREE.BufferGeometry(),
+    new THREE.PointsMaterial({ vertexColors: true, size: 6, sizeAttenuation: false, depthTest: false, fog: false }));
   private readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 40000);
   private readonly sky: THREE.Mesh;
   private readonly farGround: THREE.Mesh;
@@ -222,6 +231,11 @@ export class SceneView {
     this.shadowRoot.matrixAutoUpdate = false;
     this.shadowRoot.frustumCulled = false;
     this.scene.add(this.shadowRoot);
+    for (const o of [this.hitLines, this.hitDots]) {
+      o.frustumCulled = false;
+      o.renderOrder = 10;
+      this.scene.add(o);
+    }
     this.spriteTexture = circleTexture();
   }
 
@@ -415,6 +429,29 @@ export class SceneView {
     });
   }
 
+  /** Rebuild the hitbox lines and points for this frame (or hide them). */
+  private updateHitboxes(input: HitboxInput | null): void {
+    this.hitLines.visible = this.hitDots.visible = input !== null;
+    if (!input) return;
+    const { lines, dots } = collectHitboxes(input);
+    const pos: number[] = [], col: number[] = [];
+    for (const { a, b, color } of lines) {
+      pos.push(a[0], a[1], -a[2], b[0], b[1], -b[2]);
+      for (let k = 0; k < 2; k++) col.push(color[0] / 255, color[1] / 255, color[2] / 255);
+    }
+    const dpos: number[] = [], dcol: number[] = [];
+    for (const { p, color } of dots) {
+      dpos.push(p[0], p[1], -p[2]);
+      dcol.push(color[0] / 255, color[1] / 255, color[2] / 255);
+    }
+    for (const [obj, p, c] of [[this.hitLines, pos, col], [this.hitDots, dpos, dcol]] as const) {
+      obj.geometry.dispose();
+      obj.geometry = new THREE.BufferGeometry();
+      obj.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      obj.geometry.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    }
+  }
+
   render(f: Frame): void {
     if (this.world !== f.world) this.setWorld(f.world);
     const cam = f.camera;
@@ -428,6 +465,7 @@ export class SceneView {
     this.syncChunks(f.world, camPos[0], camPos[2]);
     this.waterMaterial.color.setScalar(1 + 0.04 * Math.sin(f.time * 0.9));
 
+    this.updateHitboxes(f.hitboxes);
     this.markers.animate(f.time, f.takenCoins, f.traffic, f.combat.bullets, f.combat.blasts);
     this.updatePlane(f.plane, f.drawPlane && !f.wrecked);
     const pieces = [...(f.explosion ? f.explosion.pieces : []), ...f.wingPieces];

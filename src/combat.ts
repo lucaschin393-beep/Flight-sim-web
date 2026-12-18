@@ -9,7 +9,9 @@ const GUN_INTERVAL = 0.15; // s between your shots
 const GUN_SPEED = 700; // m/s, on top of the plane's own speed: fast, so there is little need to lead
 const ENEMY_BULLET_SPEED = 130;
 const ENEMY_RANGE = [70, 500] as const; // metres ahead of you within which they open fire
-const ENEMY_HIT_RADIUS = 7; // how close your bullet must pass an enemy
+export const ENEMY_HIT_RADIUS = 7; // how close your bullet must pass an enemy
+/** How close an enemy bullet must pass the centre of your plane to hit it. */
+export const playerHitRadius = (boundingRadius: number): number => boundingRadius / 2 + 1;
 /** How far ahead of the nose the crosshair is drawn: your bullets pass through that point. */
 export const AIM_DISTANCE = 400;
 const LIFE = 1.2; // s one of your bullets flies
@@ -139,7 +141,7 @@ export class Combat {
       } else {
         // Measure in your frame of reference, as you are moving too.
         const from = add(prev, playerStep);
-        if (segmentDistance(playerPos, from, b.pos) < scene.playerRadius / 2 + 1) {
+        if (segmentDistance(playerPos, from, b.pos) < playerHitRadius(scene.playerRadius)) {
           this.hull = Math.max(0, this.hull - 1);
           events.hit = true;
           return false;

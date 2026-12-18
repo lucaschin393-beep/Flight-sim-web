@@ -84,6 +84,18 @@ function start(): void {
 startScreen.addEventListener('pointerdown', start);
 window.addEventListener('pointerdown', () => sounds.unlock());
 
+// -- hitbox button ----------------------------------------------------------
+const hitboxButton = document.getElementById('hitboxes') as HTMLButtonElement;
+function toggleHitboxes(): void {
+  game.toggleHitboxes();
+  hitboxButton.classList.toggle('on', game.showHitboxes);
+  hitboxButton.textContent = game.showHitboxes ? 'Hide hitboxes (K)' : 'Show hitboxes (K)';
+}
+hitboxButton.addEventListener('click', () => {
+  toggleHitboxes();
+  hitboxButton.blur(); // so Space keeps pausing instead of pressing the button again
+});
+
 const BLOCKED = new Set(['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F2', 'F3', 'F4', 'F5']);
 
 window.addEventListener('keydown', (e) => {
@@ -110,6 +122,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyT') game.toggleTutorial();
   else if (e.code === 'KeyV') game.toggleHangar();
   else if (e.code === 'KeyO') game.switchWorld();
+  else if (e.code === 'KeyK') toggleHitboxes();
   else if (e.code === 'KeyM') hud.notify(sounds.toggleMute() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') game.toggleGear();
   else if (e.code === 'KeyC') game.selectAircraft('next');
@@ -152,6 +165,7 @@ function frame(now: number): void {
     wingPieces: game.wingPieces,
     takenCoins: game.takenCoins,
     traffic: game.traffic,
+    hitboxes: game.hitboxInput,
     combat: game.combat,
     time: now / 1000,
   });
@@ -167,6 +181,7 @@ function frame(now: number): void {
     level: game.levelState,
     tutorial: game.tutorialState,
     hangar: game.hangarState,
+    hitboxes: game.showHitboxes,
   });
   requestAnimationFrame(frame);
 }

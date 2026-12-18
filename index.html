@@ -10,6 +10,13 @@
       #app { position: fixed; inset: 0; }
       canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
       #hud { pointer-events: none; }
+      #hitboxes {
+        position: absolute; right: 16px; bottom: 62px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+        border: 1px solid rgba(255,255,255,0.35); background: rgba(10,16,28,0.6); color: #fff;
+        font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      #hitboxes:hover { background: rgba(10,16,28,0.85); }
+      #hitboxes.on { border-color: #ffbe3c; color: #ffbe3c; }
       #start {
         position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
         background: rgba(10, 16, 28, 0.72); color: #fff; text-align: center; cursor: pointer;
@@ -26,6 +33,7 @@
     <div id="app">
       <canvas id="view"></canvas>
       <canvas id="hud"></canvas>
+      <button id="hitboxes" type="button">Show hitboxes (K)</button>
       <div id="start">
         <div class="box">
           <h1>Airplane Simulator</h1>

@@ -17,6 +17,7 @@ import type { Vec3 } from './vec';
 import { World } from './world';
 import { TRAFFIC_SPEED, hitsTraffic, trafficAt } from './traffic';
 import type { Traffic } from './traffic';
+import type { HitboxInput } from './hitboxes';
 import { FlightTutorial, tutorialTip } from './tutorial';
 
 /** Where the number of City Run levels beaten is kept between visits. */
@@ -102,6 +103,26 @@ export class Game {
 
   get firstPerson(): boolean {
     return this.view === FIRST_PERSON;
+  }
+
+  // -- hitboxes -----------------------------------------------------------
+  /** Draw what can collide with what (K). */
+  showHitboxes = false;
+
+  toggleHitboxes(): void {
+    this.showHitboxes = !this.showHitboxes;
+  }
+
+  /** What the hitbox view needs to draw this frame, or null when it is off. */
+  get hitboxInput(): HitboxInput | null {
+    if (!this.showHitboxes) return null;
+    const city = this.world instanceof CityWorld ? this.world : null;
+    return {
+      plane: this.plane, world: this.world, traffic: this.traffic,
+      coins: city ? city.coins.filter((_, i) => !this.takenCoins.has(i)) : [],
+      level: this.levelIndex === null ? null : LEVELS[this.levelIndex],
+      guns: this.levelIndex !== null && worldOf(this.levelIndex) > 0,
+    };
   }
 
   // -- crosshair ----------------------------------------------------------

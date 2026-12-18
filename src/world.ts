@@ -19,7 +19,13 @@ export interface Obj {
   hit?: (p: Vec3) => boolean;
   /** Set on buildings: the walls, drawn with a window texture (`polys` is then just the roof). */
   facade?: Facade;
+  /** The solid part, as `hit` sees it, for the hitbox view. */
+  shape?: Shape;
 }
+
+export type Shape =
+  | { kind: 'box'; x: number; z: number; sx: number; sz: number; h: number }
+  | { kind: 'cone'; x: number; z: number; radius: number; height: number };
 
 export interface Facade {
   x: number;
@@ -55,6 +61,7 @@ function mountain(rng: Rng, x: number, z: number, rock: readonly [RGB, RGB], cap
     polys: [...body, ...snow],
     center: [x, height / 2, z],
     radius: Math.hypot(radius, height),
+    shape: { kind: 'cone', x, z, radius, height },
     hit: (p) => {
       const r = Math.hypot(p[0] - x, p[2] - z);
       return r < radius && p[1] < height * (1 - r / radius);
@@ -82,6 +89,7 @@ export function makeBuilding(x: number, z: number, sx: number, sz: number, h: nu
     facade: { x, z, sx, sz, h, style: Math.max(0, BUILDING_COLORS.indexOf(color)) },
     center: [x, h / 2, z],
     radius: Math.hypot(sx, sz, h),
+    shape: { kind: 'box', x, z, sx, sz, h },
     hit: (p) => Math.abs(p[0] - x) < sx / 2 && Math.abs(p[2] - z) < sz / 2 && p[1] < h,
   };
 }
@@ -104,6 +112,7 @@ function tree(rng: Rng, x: number, z: number, tint: readonly [number, number, nu
     polys: cone(x, 0, z, base, h, 4, colors),
     center: [x, h / 2, z],
     radius: h,
+    shape: { kind: 'cone', x, z, radius: base, height: h },
     hit: (p) => p[1] >= 0 && p[1] < h && Math.hypot(p[0] - x, p[2] - z) < base * (1 - p[1] / h),
   };
 }

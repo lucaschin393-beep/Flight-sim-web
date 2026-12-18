@@ -1,5 +1,6 @@
 /** On-screen display drawn on a 2D canvas above the 3D view: flight data, help and the cockpit frame. */
 import * as cfg from './config';
+import { HITBOX_COLORS } from './hitboxes';
 import type { Plane } from './plane';
 import type { RGB } from './vec';
 
@@ -21,6 +22,7 @@ const HELP = [
   'Space or Esc   pause / resume',
   'P   change view      R   restart',
   'M   mute sound       H   hide help',
+  'K   show / hide hitboxes',
   'T   skip / replay the tutorial',
   'V   City Run hangar (buy planes)',
   'O   City Run: switch world',
@@ -77,6 +79,7 @@ export interface HudState {
   level: LevelState | null;
   tutorial: { step: number; count: number; tip: string } | null;
   hangar: HangarState | null;
+  hitboxes: boolean;
 }
 
 const rgb = (c: RGB): string => `rgb(${c[0]},${c[1]},${c[2]})`;
@@ -224,6 +227,8 @@ export class Hud {
       this.tipBox(`TUTORIAL ${t.step}/${t.count}  -  press T to skip`, t.tip);
     }
 
+    if (s.hitboxes && !s.hangar) this.hitboxLegend();
+
     if (s.hangar) {
       this.hangarPanel(s.hangar);
       // messages ("not enough coins") go on top of the hangar
@@ -283,6 +288,18 @@ export class Hud {
       this.text(p.blurb, mid, y + 21, 'small', color, 'midtop');
     });
     this.text(`Press 1-${rows} to fly or buy (restarts the level)   -   V to close`, mid, top + 96 + rows * step, 'small', INK, 'midtop');
+  }
+
+  /** What each hitbox colour means, above the button. */
+  private hitboxLegend(): void {
+    const rows: [string, RGB][] = [
+      ['Your body: crash', HITBOX_COLORS.body], ['Your wings: snap off', HITBOX_COLORS.wing],
+      ['Your wheels', HITBOX_COLORS.wheels], ['Buildings, hills, trees', HITBOX_COLORS.solid],
+      ['Other planes / bullet target', HITBOX_COLORS.traffic], ['Enemy bullets hit you', HITBOX_COLORS.shield],
+      ['Coin pickup', HITBOX_COLORS.coin], ['Runway (City Run)', HITBOX_COLORS.runway],
+    ];
+    const bottom = this.h - 104;
+    rows.forEach(([text, color], i) => this.text(text, this.w - 16, bottom - (rows.length - i) * 19, 'small', rgb(color), 'topright'));
   }
 
   private gearIndicator(plane: Plane): void {

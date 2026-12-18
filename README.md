@@ -41,6 +41,7 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `F` (hold) | Shoot (Worlds 2 and 3) |
 | `Enter` | Next level (after finishing one) |
 | `R` | Restart (after a safe landing: carry on from where you landed) |
+| `K` (or the button) | Show / hide hitboxes: what can hit what, colour-coded |
 | `M` | Mute / unmute |
 | `H` | Show / hide the help text |
 
@@ -148,6 +149,7 @@ src/explosion.ts     crash simulation: particles, wreckage pieces, scorch, rippl
 src/camera.ts        chase and cockpit camera (game coordinates)
 src/sceneview.ts     three.js scene: streaming terrain, aircraft, shadow, crash effects
 src/geometry.ts      game polygons -> three.js geometry (z is mirrored, see the comment)
+src/hitboxes.ts      the hitbox view: collision shapes as coloured lines
 src/hud.ts           flight data, help, landing panel, cockpit frame (2D canvas)
 src/soundgen.ts      procedural sound waveforms (no audio files)
 src/sound.ts         Web Audio playback: engines, gear, tyres, crash, fire, afterburner
