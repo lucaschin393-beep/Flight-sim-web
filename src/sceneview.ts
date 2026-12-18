@@ -14,7 +14,7 @@ import type { GameMap } from './maps';
 import { TILE, CELL } from './maps';
 import type { Poly } from './meshes';
 import type { Plane } from './plane';
-import type { RGB } from './vec';
+import type { RGB, Vec3 } from './vec';
 import { CHUNK, LOAD_RADIUS } from './world';
 import type { World } from './world';
 
@@ -38,8 +38,6 @@ export interface Frame {
   explosion: Explosion | null;
   wingPieces: readonly Piece[];
   takenCoins: ReadonlySet<number>;
-  /** Magnification of the view (the scope). */
-  zoom: number;
   traffic: readonly Traffic[];
   combat: Combat;
   time: number;
@@ -182,7 +180,6 @@ export class SceneView {
   private fog = new THREE.Fog(0xbed6e8, cfg.FOG_START, cfg.FOG_END);
   private ambient = new THREE.AmbientLight(0xffffff, 0.45 * Math.PI);
   private sun = new THREE.DirectionalLight(0xffffff, 0.55 * Math.PI);
-  private zoomLevel = 1;
   private vfovTan = Math.tan((cfg.FOV_DEGREES * Math.PI) / 360);
 
   constructor(canvas: HTMLCanvasElement) {
@@ -229,15 +226,14 @@ export class SceneView {
     // Keep the horizontal field of view at cfg.FOV_DEGREES whatever the window shape.
     this.camera.fov = (2 * Math.atan(this.vfovTan / this.camera.aspect) * 180) / Math.PI;
     this.camera.updateProjectionMatrix();
-    this.zoomLevel = 1;
   }
 
-  /** Narrow the field of view `zoom` times (1 = normal). */
-  private setZoom(zoom: number): void {
-    if (zoom === this.zoomLevel) return;
-    this.zoomLevel = zoom;
-    this.camera.fov = (2 * Math.atan(this.vfovTan / this.camera.aspect / zoom) * 180) / Math.PI;
-    this.camera.updateProjectionMatrix();
+  /** Where a game-space point appears on screen (CSS pixels) in the last frame, or null if off screen. */
+  toScreen(p: Vec3): { x: number; y: number } | null {
+    const v = toThree(p).project(this.camera);
+    if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
+    const canvas = this.renderer.domElement;
+    return { x: ((v.x + 1) / 2) * canvas.clientWidth, y: ((1 - v.y) / 2) * canvas.clientHeight };
   }
 
   /** Switch to a world (a new map): rebuild sky, fog, ground colours and runway. */
@@ -415,7 +411,6 @@ export class SceneView {
   render(f: Frame): void {
     if (this.world !== f.world) this.setWorld(f.world);
     const cam = f.camera;
-    this.setZoom(f.zoom);
     const camPos: [number, number, number] = [cam.pos[0] + f.shake[0], cam.pos[1] + f.shake[1], cam.pos[2] + f.shake[2]];
     setFrame(this.camera, camPos, cam.right, cam.up, cam.fwd);
     this.camera.matrixWorldNeedsUpdate = true;

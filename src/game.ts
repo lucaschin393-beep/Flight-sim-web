@@ -1,6 +1,6 @@
 /** Game state and the per-frame rules: flying, landing, crashing, wings, maps. No DOM or WebGL here. */
 import { AIRCRAFT } from './aircraft';
-import { Combat, HULL, lockedOn } from './combat';
+import { AIM_DISTANCE, Combat, HULL } from './combat';
 import type { Aircraft } from './aircraft';
 import { CITY_FLEET, COIN_RADIUS, COIN_VALUE } from './fleet';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
@@ -35,8 +35,6 @@ export interface Hangar {
   owned: number[];
   selected: number;
 }
-
-export const SCOPE_ZOOM = 3;
 
 export interface Controls {
   pitch: number; // +1 nose up
@@ -103,30 +101,14 @@ export class Game {
   }
 
   get firstPerson(): boolean {
-    return this.view === FIRST_PERSON || this.scoped;
+    return this.view === FIRST_PERSON;
   }
 
-  // -- scope --------------------------------------------------------------
-  /** Looking through the scope: a zoomed view from the nose, for the worlds with guns. */
-  scoped = false;
-
-  /** X: raise or lower the scope. */
-  toggleScope(): void {
-    if (this.levelIndex === null || worldOf(this.levelIndex) === 0) {
-      this.notify('The scope is for Worlds 2 and 3');
-      return;
-    }
-    if (this.status === null) this.scoped = !this.scoped;
-  }
-
-  /** What the scope shows: metres to the nearest enemy it has locked, if any. */
-  get scopeState(): { range: number | null } | null {
-    if (!this.scoped) return null;
-    const { plane } = this, forward = plane.basis[0];
-    const locked = this.traffic.filter((t) => t.enemy && t.pos[2] > plane.pos[2] && lockedOn(plane.pos, forward, t.pos, true))
-      .map((t) => Math.hypot(t.pos[0] - plane.pos[0], t.pos[1] - plane.pos[1], t.pos[2] - plane.pos[2]))
-      .sort((a, b) => a - b);
-    return { range: locked[0] ?? null };
+  // -- crosshair ----------------------------------------------------------
+  /** The point straight ahead of the nose that your bullets fly through, when you have guns. */
+  get aimPoint(): Vec3 | null {
+    if (this.levelIndex === null || worldOf(this.levelIndex) === 0 || this.status !== null) return null;
+    return add(this.plane.pos, scale(this.plane.basis[0], AIM_DISTANCE));
   }
 
   // -- player commands ----------------------------------------------------
@@ -183,7 +165,7 @@ export class Game {
     this.world = new CityWorld(LEVELS[this.levelIndex]);
     this.landedAt = null;
     this.restart();
-    const guns = worldOf(index) === 0 ? '' : worldOf(index) === 1 ? '  -  hold F to shoot the enemy planes' : '  -  F shoots, X is the scope';
+    const guns = worldOf(index) === 0 ? '' : '  -  hold F to shoot the enemy planes';
     this.notify(`World ${worldOf(index) + 1}, level ${(index % LEVELS_PER_WORLD) + 1}: land at ${LEVELS[index].destination}${guns}`, 4);
   }
 
@@ -297,7 +279,7 @@ export class Game {
     const { plane, world, sounds, combat } = this;
     const events = combat.update(dt, {
       playerPos: plane.pos, playerForward: plane.basis[0], playerSpeed: plane.speed,
-      playerRadius: plane.spec.boundingRadius, firing, scoped: this.scoped, traffic: this.traffic,
+      playerRadius: plane.spec.boundingRadius, firing, traffic: this.traffic,
       solid: (p) => world.solidAt(p),
     });
     if (events.fired) sounds.shot();
@@ -442,7 +424,6 @@ export class Game {
     this.takenCoins = new Set();
     this.wrecked = null;
     this.combat = new Combat(this.levelIndex !== null && worldOf(this.levelIndex) === 2 ? 0.65 : 0.9);
-    this.scoped = false;
     if (this.levelIndex !== null) {
       this.plane.startAt(LEVELS[this.levelIndex].start);
     } else if (this.landedAt && this.status && this.status.text.startsWith('Landed')) {
@@ -544,7 +525,7 @@ export class Game {
 
     // After a crash the camera drifts back so the whole explosion is in view.
     const back = this.explosion ? 1 + 3 * Math.min(1, this.explosion.age / 1.5) : 1;
-    this.camera.follow(plane, this.scoped ? FIRST_PERSON : this.view, this.paused ? 0 : dt, back);
+    this.camera.follow(plane, this.view, this.paused ? 0 : dt, back);
   }
 
   /** The camera jolt from a blast (zero otherwise). */

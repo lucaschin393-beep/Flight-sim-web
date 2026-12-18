@@ -1,4 +1,4 @@
-/** World 2's dogfighting: your guns, the enemy fighters' guns and who has been hit. No DOM or WebGL. */
+/** Dogfighting in Worlds 2 and 3: your guns, the enemy fighters' guns and who has been hit. No DOM or WebGL. */
 import type { Traffic } from './traffic';
 import { add, dist, dot, length, normalize, scale, sub } from './vec';
 import type { Vec3 } from './vec';
@@ -10,14 +10,8 @@ const GUN_SPEED = 320; // m/s, on top of the plane's own speed
 const ENEMY_BULLET_SPEED = 130;
 const ENEMY_RANGE = [70, 500] as const; // metres ahead of you within which they open fire
 const ENEMY_HIT_RADIUS = 7; // how close your bullet must pass an enemy
-const cone = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
-const AIM_ASSIST = cone(4); // your shots home in on an enemy this close to the nose
-const SCOPE_ASSIST = cone(12); // ...and this close when you are looking through the scope
-
-/** Is `target` within the lock cone of a gun pointing along `forward` from `from`? */
-export function lockedOn(from: Vec3, forward: Vec3, target: Vec3, scoped: boolean): boolean {
-  return dot(normalize(sub(target, from)), forward) > (scoped ? SCOPE_ASSIST : AIM_ASSIST);
-}
+/** How far ahead of the nose the crosshair is drawn: your bullets pass through that point. */
+export const AIM_DISTANCE = 400;
 const LIFE = 2.5; // s a bullet flies
 export const BLAST_TIME = 0.7;
 
@@ -40,7 +34,6 @@ export interface Scene {
   playerSpeed: number;
   playerRadius: number;
   firing: boolean;
-  scoped: boolean;
   traffic: readonly Traffic[];
   solid(p: Vec3): boolean; // inside a building?
 }
@@ -82,11 +75,8 @@ export class Combat {
       this.cooldown = GUN_INTERVAL;
       const pos = add(playerPos, scale(playerForward, scene.playerRadius));
       const speed = GUN_SPEED + scene.playerSpeed;
-      // Point at the nearest enemy that is almost dead ahead.
-      const target = enemies.filter((e) => lockedOn(pos, playerForward, e.pos, scene.scoped))
-        .sort((a, b) => dist(a.pos, pos) - dist(b.pos, pos))[0];
-      const aim = target ? normalize(sub(target.pos, pos)) : playerForward;
-      this.bullets.push({ pos, velocity: scale(aim, speed), mine: true, age: 0 });
+      // Straight out along the nose: no aiming help.
+      this.bullets.push({ pos, velocity: scale(playerForward, speed), mine: true, age: 0 });
       events.fired = true;
     }
 

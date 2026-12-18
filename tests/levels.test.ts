@@ -246,6 +246,9 @@ describe('city run', { timeout: 60_000 }, () => {
   it('lets you shoot an enemy down, but not an airliner', () => {
     const { game, enemy } = faceEnemy(300);
     expect(ENEMY_HULL).toBeGreaterThan(1);
+    // No aiming help, so line up with where it will be when the bullets get there (it drifts sideways).
+    const later = trafficAt(LEVELS[10], 2, 0.75).find((t) => t.id === enemy.id)!;
+    game.plane.pos = [later.pos[0], later.pos[1], enemy.pos[2] - 300];
     play(game, () => ({ ...idle, fire: true }), 1.5);
     expect(game.combat.downed.has(enemy.id)).toBe(true);
     expect(game.traffic.some((t) => t.id === enemy.id)).toBe(false);
@@ -279,22 +282,27 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(count(20).some((t) => !t.enemy)).toBe(true);
   });
 
-  it('has a scope for Worlds 2 and 3 that zooms in and locks onto enemies', () => {
+  it('fires your bullets straight along the nose, with no aiming help', () => {
+    const { game, enemy } = faceEnemy(300);
+    // Line up 20 m to the side of the enemy: close, but the bullets must not bend toward it.
+    game.plane.pos = [enemy.pos[0] + 20, enemy.pos[1], enemy.pos[2] - 300];
+    game.update(1 / 60, { ...idle, fire: true });
+    const [bullet] = game.combat.bullets.filter((b) => b.mine);
+    const forward = game.plane.basis[0], speed = Math.hypot(...bullet.velocity);
+    bullet.velocity.forEach((v, i) => expect(v / speed).toBeCloseTo(forward[i], 6));
+    play(game, () => ({ ...idle, fire: true }), 1.5);
+    expect(game.combat.downed.has(enemy.id)).toBe(false);
+  });
+
+  it('shows a crosshair where the guns point, only in Worlds 2 and 3', () => {
     const game = newGame();
     game.startLevel(0);
-    game.toggleScope();
-    expect(game.scoped).toBe(false); // not in World 1
-    const { game: g2, enemy } = faceEnemy(400);
-    expect(g2.scopeState).toBeNull();
-    g2.toggleScope();
-    expect(g2.scoped).toBe(true);
-    expect(g2.firstPerson).toBe(true);
-    expect(g2.scopeState!.range).toBeGreaterThan(300);
-    expect(g2.scopeState!.range).toBeLessThan(450);
-    g2.plane.pos = [enemy.pos[0] + 150, enemy.pos[1], enemy.pos[2] - 400]; // well off to the side
-    expect(g2.scopeState!.range).toBeNull();
-    g2.restart();
-    expect(g2.scoped).toBe(false);
+    expect(game.aimPoint).toBeNull();
+    game.startLevel(10);
+    const aim = game.aimPoint!, [x, y, z] = game.plane.pos;
+    expect(aim[0]).toBeCloseTo(x);
+    expect(aim[1]).toBeCloseTo(y);
+    expect(aim[2] - z).toBeCloseTo(400);
   });
 
   it('has no shooting in World 1', () => {
