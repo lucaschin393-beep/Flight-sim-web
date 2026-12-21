@@ -7,6 +7,7 @@ import { add, dist, dot, length, normalize, scale, sub } from './vec';
 import type { Vec3 } from './vec';
 
 export const HULL = 5; // hits you can take
+export const WORLD_3_HULL = 9; // World 3 throws far more at you
 export const ENEMY_HULL = 3;
 const GUN_INTERVAL = 0.15; // s between your shots
 const GUN_SPEED = 700; // m/s, on top of the plane's own speed: fast, so there is little need to lead
@@ -30,7 +31,7 @@ interface EnemyKind {
 }
 export const ENEMY_KINDS: Record<Exclude<TrafficKind, 'airliner'>, EnemyKind> = {
   fighter: { hull: ENEMY_HULL, radius: ENEMY_HIT_RADIUS, interval: null, range: [70, 500], bulletSpeed: 130, spread: 0, burst: false },
-  gunship: { hull: 8, radius: 12, interval: 1.5, range: [80, 550], bulletSpeed: 140, spread: 0.035, burst: true },
+  gunship: { hull: 8, radius: 12, interval: 1.5, range: [80, 550], bulletSpeed: 140, spread: 0.05, burst: true },
   interceptor: { hull: 3, radius: 7, interval: 6, range: [220, 800], bulletSpeed: 0, spread: 0, burst: false, missiles: true },
   drone: { hull: 1, radius: 4, interval: 1.3, range: [60, 300], bulletSpeed: 150, spread: 0.07, burst: false },
 };
@@ -41,7 +42,7 @@ const ENEMY_MISSILE_LIFE = 6;
 export const MISSILE_WARNING_RANGE = 900; // metres an incoming missile is warned of
 const SHOOT_DOWN_RADIUS = 4; // how close your bullet must pass an enemy missile
 /** How close an enemy bullet must pass the centre of your plane to hit it. */
-export const playerHitRadius = (boundingRadius: number): number => boundingRadius / 2 + 1;
+export const playerHitRadius = (boundingRadius: number): number => boundingRadius * 0.6 + 1;
 /** How far ahead of the nose the crosshair is drawn: your bullets pass through that point. */
 export const AIM_DISTANCE = 400;
 const LIFE = 1.2; // s one of your bullets flies
@@ -66,7 +67,7 @@ export const BATTERY_HIT_RADIUS = 6;
 const FLAK_RANGE = [120, 800] as const; // metres from a gun to you within which it fires
 const FLAK_SPEED = 260; // m/s
 const FLAK_SPREAD = 20; // metres a shell's burst can be off where it was aimed
-export const FLAK_RADIUS = 9; // a burst this close to you hits
+export const FLAK_RADIUS = 12; // a burst this close to you hits
 export const BURST_TIME = 1.4; // s the smoke of a burst hangs in the air
 const SMOKE_EVERY = 0.02; // s between puffs
 
@@ -232,7 +233,7 @@ export class Combat {
   bursts: Blast[] = [];
   /** The anti-aircraft guns, including any knocked out (see downed). */
   readonly batteries: Battery[];
-  hull = HULL;
+  hull: number;
   /** How many times you have been hit, by what: 'flak', 'missile' or the kind of plane. */
   readonly hitsBy: Record<string, number> = {};
   /** Ids of the enemy fighters and anti-aircraft guns knocked out. */
@@ -252,7 +253,9 @@ export class Combat {
    * `enemyInterval`: seconds between an enemy fighter's shots. `sites`: where the anti-aircraft
    * guns stand, each firing every `flakInterval` seconds.
    */
-  constructor(private readonly enemyInterval = 0.9, sites: readonly Vec3[] = [], private readonly flakInterval = 2.2) {
+  constructor(private readonly enemyInterval = 0.9, sites: readonly Vec3[] = [], private readonly flakInterval = 2.2,
+              readonly maxHull = HULL) {
+    this.hull = maxHull;
     this.batteries = sites.map((pos, i) => ({ id: BATTERY_ID + i, pos, aim: [0, 1, 0], reload: flakInterval * (0.3 + 0.2 * i) }));
   }
 
