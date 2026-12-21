@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
-import { Combat, ENEMY_HULL, FLASH_TIME, HULL, MISSILES, aimAt, lockOn } from '../src/combat';
+import { Combat, ENEMY_HULL, FLASH_TIME, HULL, MISSILES, MISSILE_DAMAGE, aimAt, lockOn } from '../src/combat';
+import { batterySites } from '../src/flak';
 import { TRAFFIC_HALF_SPAN, gunPositions, trafficAt } from '../src/traffic';
 import { Game } from '../src/game';
 import type { Controls, Hangar } from '../src/game';
@@ -12,6 +13,7 @@ import { clamp } from '../src/vec';
 const silent = new Proxy({}, { get: () => () => {} }) as Sounds;
 /** A game with `beaten` levels already finished (all of them by default). */
 const newGame = (beaten = LEVELS.length) => new Game(silent, () => {}, { load: () => beaten, save: () => {} });
+const dot3 = (a: readonly number[], b: readonly number[]) => a.reduce((s, v, i) => s + v * b[i], 0);
 const idle: Controls = { pitch: 0, roll: 0, throttle: 0, brake: false };
 
 /** A simple pilot: aim for the next opening (or over the block), then slow down and land. */
@@ -375,7 +377,7 @@ describe('city run', { timeout: 60_000 }, () => {
       playerPylons: [[5, 99, 0], [-5, 99, 0]] as const, firing: false } };
   };
 
-  it('locks a missile on to the enemy near the crosshair, and it chases it down', () => {
+  it('locks a missile on to the enemy near the crosshair, and two bring it down', () => {
     // 60 m off the line at 600 m: the guns would miss, but it is inside the lock.
     const { enemy, scene } = missileScene([60, 0, 600]);
     expect(lockOn(scene.sightFrom, scene.sightTo, [enemy])).toBe(enemy);
@@ -384,10 +386,70 @@ describe('city run', { timeout: 60_000 }, () => {
     combat.update(1 / 60, { ...scene, launching: true });
     expect(combat.missiles).toHaveLength(1);
     expect(combat.missiles[0].target).toBe(7);
+    for (let i = 0; i < 300 && combat.missiles.length; i++) combat.update(1 / 60, scene);
+    expect(combat.downed.has(7)).toBe(false); // one missile hits, but does not finish it
+    combat.update(1 / 60, { ...scene, launching: true });
     for (let i = 0; i < 300 && !combat.downed.has(7); i++) combat.update(1 / 60, scene);
-    expect(combat.downed.has(7)).toBe(true); // one missile is enough
+    expect(combat.downed.has(7)).toBe(true); // the second does
     expect(combat.missiles).toEqual([]);
-    expect(combat.blasts.length).toBe(1);
+  });
+
+  it('counts a missile as two of the three hits a fighter can take', () => {
+    expect(MISSILE_DAMAGE).toBe(2);
+    expect(MISSILE_DAMAGE).toBeLessThan(ENEMY_HULL);
+    expect(2 * MISSILE_DAMAGE).toBeGreaterThanOrEqual(ENEMY_HULL);
+  });
+
+  it('puts anti-aircraft guns on the ground between the towers in Worlds 2 and 3 only', () => {
+    const guns = (i: number) => {
+      const game = newGame();
+      game.startLevel(i);
+      return game.combat.batteries;
+    };
+    expect(guns(0)).toEqual([]);
+    expect(guns(10)).toHaveLength(2);
+    expect(guns(29)).toHaveLength(4);
+    for (let i = 10; i < LEVELS.length; i++) {
+      const level = LEVELS[i], world = new CityWorld(level);
+      for (const site of batterySites(level, 4)) {
+        expect(Math.abs(site[0])).toBeLessThan(level.halfWidth);
+        expect(site[1]).toBeLessThan(5); // on the ground
+        expect(world.nearbyObjects(site).some((o) => o.hit?.(site)), `level ${i + 1}`).toBe(false); // not inside a tower
+      }
+    }
+  });
+
+  /** You flying straight and level at 70 m/s, 100 m up, past one gun. */
+  const flakRun = (combat: Combat, seconds: number, fire = false) => {
+    const events = { hit: 0, flak: 0 };
+    for (let i = 0; i < seconds * 60; i++) {
+      const z = -500 + 70 * (i / 60);
+      const e = combat.update(1 / 60, { playerPos: [0, 100, z], playerForward: [0, 0, 1], playerSpeed: 70, playerRadius: 5,
+        traffic: [], solid: () => false, firing: fire, sightFrom: [0, 100, z - 30], sightTo: [100, 2.5, 0] });
+      events.hit += e.hit ? 1 : 0;
+      events.flak += e.flak ? 1 : 0;
+    }
+    return events;
+  };
+
+  it('has the anti-aircraft guns fire flak that bursts around you', () => {
+    const combat = new Combat(0.9, [[100, 2.5, 0]], 2);
+    const { hit, flak } = flakRun(combat, 14);
+    expect(flak).toBeGreaterThan(4);
+    expect(hit).toBeGreaterThan(0); // flying straight and level gets you hit
+    expect(hit).toBeLessThan(flak); // but not every time
+    expect(combat.hull).toBe(HULL - hit);
+    expect(dot3(combat.batteries[0].aim, [0, 0, 1])).toBeGreaterThan(0.5); // still tracking you, now well past
+  });
+
+  it('lets you shoot an anti-aircraft gun out, with bullets or missiles', () => {
+    const shot = new Combat(0.9, [[100, 2.5, 0]], 1000);
+    flakRun(shot, 6, true);
+    expect(shot.downed.has(shot.batteries[0].id)).toBe(true);
+    expect(shot.activeBatteries).toEqual([]);
+    const shells = shot.shells.length;
+    flakRun(shot, 4);
+    expect(shot.shells.length).toBeLessThanOrEqual(shells); // a knocked-out gun stops firing
   });
 
   it('flies a missile straight when nothing is locked, leaving a smoke trail', () => {

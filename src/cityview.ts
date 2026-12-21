@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { COIN_RADIUS } from './fleet';
 import { polysToGeometry, setFrame } from './geometry';
-import { BLAST_TIME, FLASH_TIME, SMOKE_TIME } from './combat';
-import type { Blast, Bullet, Combat, Flash, Missile, Puff } from './combat';
-import { missilePolys } from './meshes';
+import { BLAST_TIME, BURST_TIME, FLASH_TIME, SMOKE_TIME } from './combat';
+import type { Battery, Blast, Bullet, Combat, Flash, Missile, Puff } from './combat';
+import { batteryPolys, missilePolys } from './meshes';
+import { eulerBasis } from './vec';
 import { fighterModel, trafficBasis, trafficModel } from './traffic';
 import type { Traffic } from './traffic';
 import { CityWorld, STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
@@ -172,6 +173,8 @@ export class LevelMarkers {
   private puff: THREE.Texture | null = null;
   private missiles: THREE.Group[] = [];
   private smoke: THREE.Sprite[] = [];
+  private batteries = new Map<number, { base: THREE.Mesh; turret: THREE.Mesh }>();
+  private bursts: { smoke: THREE.Sprite; flash: THREE.Sprite }[] = [];
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
@@ -193,6 +196,8 @@ export class LevelMarkers {
     this.flashes = [];
     this.missiles = [];
     this.smoke = [];
+    this.batteries.clear();
+    this.bursts = [];
     if (!(world instanceof CityWorld)) return;
     const { runway, halfWidth, ceiling } = world.level;
     const wall = [0xff7a3c, 0x37d8ff, 0xff4aa0][world.theme];
@@ -365,9 +370,61 @@ export class LevelMarkers {
     });
   }
 
+  /** The anti-aircraft guns, turned toward you; knocked-out ones are left as blackened wrecks. */
+  private moveBatteries(batteries: readonly Battery[], downed: ReadonlySet<number>): void {
+    for (const b of batteries) {
+      let view = this.batteries.get(b.id);
+      if (!view) {
+        const polys = batteryPolys();
+        const material = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+        view = { base: new THREE.Mesh(polysToGeometry(polys.base), material()), turret: new THREE.Mesh(polysToGeometry(polys.turret), material()) };
+        this.root.add(view.base, view.turret);
+        this.batteries.set(b.id, view);
+      }
+      const [fwd0, right0, up0] = eulerBasis(0, 0, 0);
+      setFrame(view.base, b.pos, right0, up0, fwd0);
+      const [ax, ay, az] = b.aim;
+      const [fwd, right, up] = eulerBasis(Math.atan2(ax, az), Math.max(0.05, Math.atan2(ay, Math.hypot(ax, az))), 0);
+      setFrame(view.turret, b.pos, right, up, fwd);
+      const out = downed.has(b.id);
+      view.turret.visible = !out;
+      (view.base.material as THREE.MeshLambertMaterial).color.setScalar(out ? 0.25 : 1);
+    }
+  }
+
+  /** Flak bursts: a bright flash, then a black puff of smoke that spreads and thins. */
+  private moveBursts(bursts: readonly Blast[]): void {
+    this.glow ??= glowTexture();
+    this.puff ??= puffTexture();
+    while (this.bursts.length < bursts.length) {
+      const smoke = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puff, transparent: true, depthWrite: false, color: 0x55504c }));
+      const flash = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffb060,
+      }));
+      this.root.add(smoke, flash);
+      this.bursts.push({ smoke, flash });
+    }
+    this.bursts.forEach(({ smoke, flash }, i) => {
+      const b = bursts[i];
+      smoke.visible = flash.visible = b !== undefined;
+      if (!b) return;
+      const t = b.age / BURST_TIME;
+      smoke.position.set(b.pos[0], b.pos[1], -b.pos[2]);
+      smoke.scale.setScalar(7 + 18 * Math.sqrt(t));
+      smoke.material.opacity = 0.9 * (1 - t);
+      flash.position.copy(smoke.position);
+      flash.visible = b.age < 0.15;
+      flash.scale.setScalar(12 * (1 - b.age / 0.15) + 4);
+    });
+  }
+
   animate(time: number, taken: ReadonlySet<number>, traffic: readonly Traffic[], combat?: Combat): void {
     this.moveTraffic(traffic);
-    this.moveShots(combat?.bullets ?? [], combat?.blasts ?? [], combat?.flashes ?? []);
+    // Flak shells in flight look like the enemy's tracers.
+    const shells: Bullet[] = (combat?.shells ?? []).map((s) => ({ pos: s.pos, velocity: s.velocity, mine: false, age: s.age }));
+    this.moveShots([...(combat?.bullets ?? []), ...shells], combat?.blasts ?? [], combat?.flashes ?? []);
+    this.moveBatteries(combat?.batteries ?? [], combat?.downed ?? new Set());
+    this.moveBursts(combat?.bursts ?? []);
     this.moveMissiles(combat?.missiles ?? [], combat?.smoke ?? []);
     this.coins.forEach((coin, i) => {
       coin.visible = !taken.has(i);

@@ -1,4 +1,6 @@
 /** Dogfighting in Worlds 2 and 3: your guns, the enemy fighters' guns and who has been hit. No DOM or WebGL. */
+import { BATTERY_ID } from './flak';
+import { Rng } from './rng';
 import { gunPositions, TRAFFIC_SPEED } from './traffic';
 import type { Traffic } from './traffic';
 import { add, dist, dot, length, normalize, scale, sub } from './vec';
@@ -21,6 +23,7 @@ export const BLAST_TIME = 0.7;
 export const FLASH_TIME = 0.06; // s a muzzle flash lasts
 
 export const MISSILES = 4; // per level
+export const MISSILE_DAMAGE = 2; // a missile does as much damage as this many bullets
 const MISSILE_INTERVAL = 0.8; // s between launches while X is held
 const MISSILE_DROP = 0.25; // s a missile falls clear of the wing before its motor lights
 const MISSILE_ACCEL = 220; // m/s² once the motor is lit
@@ -31,6 +34,14 @@ export const MISSILE_HIT_RADIUS = 9;
 /** How far off the line of sight (radians) and how far away an enemy can be locked on to. */
 const LOCK_ANGLE = 0.2, LOCK_RANGE = 1500;
 export const SMOKE_TIME = 1.6; // s a puff of missile smoke lasts
+
+export const BATTERY_HULL = 4; // bullet hits an anti-aircraft gun takes
+export const BATTERY_HIT_RADIUS = 6;
+const FLAK_RANGE = [120, 800] as const; // metres from a gun to you within which it fires
+const FLAK_SPEED = 260; // m/s
+const FLAK_SPREAD = 20; // metres a shell's burst can be off where it was aimed
+export const FLAK_RADIUS = 9; // a burst this close to you hits
+export const BURST_TIME = 1.4; // s the smoke of a burst hangs in the air
 const SMOKE_EVERY = 0.02; // s between puffs
 
 export interface Bullet {
@@ -51,6 +62,28 @@ export interface Missile {
   velocity: Vec3;
   target: number | null;
   age: number;
+}
+
+/** An anti-aircraft gun on the ground. `aim` is the way its barrels point. */
+export interface Battery {
+  id: number;
+  pos: Vec3;
+  aim: Vec3;
+  reload: number;
+}
+
+/** A flak shell on its way up: it bursts when its fuse runs out. */
+export interface Shell {
+  pos: Vec3;
+  velocity: Vec3;
+  fuse: number;
+  age: number;
+}
+
+/** Something that can be shot at: an enemy fighter or an anti-aircraft gun. */
+export interface Target {
+  id: number;
+  pos: Vec3;
 }
 
 /** One puff of a missile's smoke trail. */
@@ -93,6 +126,7 @@ export interface Events {
   hit: boolean; // you were hit
   killed: boolean;
   launched?: boolean; // a missile left the rail
+  flak?: boolean; // a flak shell burst
 }
 
 /**
@@ -101,7 +135,7 @@ export interface Events {
  * point. Aiming down the line of sight like this, rather than straight off the nose, means what you
  * see under the crosshair is what you hit, even though the camera sits behind and above the guns.
  */
-export function aimAt(eye: Vec3, sight: Vec3, enemies: readonly Traffic[]): Vec3 {
+export function aimAt(eye: Vec3, sight: Vec3, enemies: readonly Target[]): Vec3 {
   const ray = normalize(sub(sight, eye));
   let best: Vec3 = sight, bestAlong = Infinity;
   for (const e of enemies) {
@@ -116,9 +150,9 @@ export function aimAt(eye: Vec3, sight: Vec3, enemies: readonly Traffic[]): Vec3
  * The enemy a missile would lock on to: the one closest to the line of sight from the eye through
  * the crosshair, within LOCK_ANGLE of it and LOCK_RANGE of the eye; or null.
  */
-export function lockOn(eye: Vec3, sight: Vec3, enemies: readonly Traffic[]): Traffic | null {
+export function lockOn<T extends Target>(eye: Vec3, sight: Vec3, enemies: readonly T[]): T | null {
   const ray = normalize(sub(sight, eye));
-  let best: Traffic | null = null, bestAngle = LOCK_ANGLE;
+  let best: T | null = null, bestAngle = LOCK_ANGLE;
   for (const e of enemies) {
     const to = sub(e.pos, eye), d = length(to);
     if (d === 0 || d > LOCK_RANGE) continue;
@@ -150,8 +184,12 @@ export class Combat {
   missiles: Missile[] = [];
   smoke: Puff[] = [];
   missilesLeft = MISSILES;
+  shells: Shell[] = [];
+  bursts: Blast[] = [];
+  /** The anti-aircraft guns, including any knocked out (see downed). */
+  readonly batteries: Battery[];
   hull = HULL;
-  /** Ids of the enemy fighters shot down. */
+  /** Ids of the enemy fighters and anti-aircraft guns knocked out. */
   readonly downed = new Set<number>();
   private readonly damage = new Map<number, number>();
   private readonly reload = new Map<number, number>();
@@ -162,13 +200,38 @@ export class Combat {
   private missileCooldown = 0;
   private nextPylon = 0;
   private smokeClock = 0;
+  private readonly rng = new Rng(7);
 
-  /** `enemyInterval`: seconds between an enemy's shots. */
-  constructor(private readonly enemyInterval = 0.9) {}
+  /**
+   * `enemyInterval`: seconds between an enemy fighter's shots. `sites`: where the anti-aircraft
+   * guns stand, each firing every `flakInterval` seconds.
+   */
+  constructor(private readonly enemyInterval = 0.9, sites: readonly Vec3[] = [], private readonly flakInterval = 2.2) {
+    this.batteries = sites.map((pos, i) => ({ id: BATTERY_ID + i, pos, aim: [0, 1, 0], reload: flakInterval * (0.3 + 0.2 * i) }));
+  }
+
+  /** Anti-aircraft guns still firing. */
+  get activeBatteries(): Battery[] {
+    return this.batteries.filter((b) => !this.downed.has(b.id));
+  }
+
+  /** Do `amount` damage to a fighter or gun; knock it out once it has taken enough. */
+  private damageTarget(target: Target, amount: number, events: Events): void {
+    const damage = (this.damage.get(target.id) ?? 0) + amount;
+    this.damage.set(target.id, damage);
+    if (damage >= (target.id >= BATTERY_ID ? BATTERY_HULL : ENEMY_HULL)) {
+      this.downed.add(target.id);
+      this.blasts.push({ pos: target.pos, age: 0 });
+      events.killed = true;
+    }
+  }
+
+  private hitRadius = (t: Target): number => (t.id >= BATTERY_ID ? BATTERY_HIT_RADIUS : ENEMY_HIT_RADIUS);
 
   update(dt: number, scene: Scene): Events {
     const events: Events = { fired: false, hit: false, killed: false };
     const enemies = scene.traffic.filter((t) => t.enemy && !this.downed.has(t.id));
+    const targets: Target[] = [...enemies, ...this.activeBatteries];
     const { playerPos, playerForward } = scene;
 
     this.cooldown -= dt;
@@ -178,7 +241,7 @@ export class Combat {
       const pos = guns.length ? guns[this.nextGun++ % guns.length] : add(playerPos, scale(playerForward, scene.playerRadius));
       const speed = GUN_SPEED + scene.playerSpeed;
       // Straight at what the crosshair is over (no homing: a bullet never changes course).
-      const target = scene.sightFrom && scene.sightTo ? aimAt(scene.sightFrom, scene.sightTo, enemies) : null;
+      const target = scene.sightFrom && scene.sightTo ? aimAt(scene.sightFrom, scene.sightTo, targets) : null;
       const toward = target ? normalize(sub(target, pos)) : playerForward;
       // Never fire backwards or far off the nose, whatever the camera is doing.
       const aim = dot(toward, playerForward) > 0.9 ? toward : playerForward;
@@ -193,11 +256,12 @@ export class Combat {
       this.missilesLeft--;
       const pylons = scene.playerPylons ?? [];
       const pos = pylons.length ? pylons[this.nextPylon++ % pylons.length] : add(playerPos, [0, -1, 0]);
-      const target = scene.sightFrom && scene.sightTo ? lockOn(scene.sightFrom, scene.sightTo, enemies) : null;
+      const target = scene.sightFrom && scene.sightTo ? lockOn(scene.sightFrom, scene.sightTo, targets) : null;
       this.missiles.push({ pos, velocity: scale(playerForward, scene.playerSpeed), target: target?.id ?? null, age: 0 });
       events.launched = true;
     }
-    this.flyMissiles(dt, scene, enemies, events);
+    this.flyMissiles(dt, scene, targets, events);
+    this.fireFlak(dt, scene, events);
 
     for (const e of enemies) {
       const ahead = e.pos[2] - playerPos[2];
@@ -223,15 +287,9 @@ export class Combat {
       b.pos = add(b.pos, scale(b.velocity, dt));
       b.age += dt;
       if (b.mine) {
-        const enemy = enemies.find((e) => !this.downed.has(e.id) && segmentDistance(e.pos, prev, b.pos) < ENEMY_HIT_RADIUS);
-        if (enemy) {
-          const damage = (this.damage.get(enemy.id) ?? 0) + 1;
-          this.damage.set(enemy.id, damage);
-          if (damage >= ENEMY_HULL) {
-            this.downed.add(enemy.id);
-            this.blasts.push({ pos: enemy.pos, age: 0 });
-            events.killed = true;
-          }
+        const target = targets.find((t) => !this.downed.has(t.id) && segmentDistance(t.pos, prev, b.pos) < this.hitRadius(t));
+        if (target) {
+          this.damageTarget(target, 1, events);
           return false;
         }
       } else {
@@ -256,8 +314,46 @@ export class Combat {
     return events;
   }
 
+  /**
+   * The anti-aircraft guns: each one tracks you and, while you are in range, fires a shell timed to
+   * burst where you will be if you fly straight on (give or take FLAK_SPREAD). A burst close
+   * enough to you is a hit. So turning or climbing makes the shells miss.
+   */
+  private fireFlak(dt: number, scene: Scene, events: Events): void {
+    const { playerPos } = scene;
+    const playerVelocity = scale(scene.playerForward, scene.playerSpeed);
+    for (const b of this.activeBatteries) {
+      const to = sub(playerPos, b.pos), d = length(to);
+      if (d > 0) b.aim = normalize(to);
+      b.reload -= dt;
+      if (b.reload > 0 || d < FLAK_RANGE[0] || d > FLAK_RANGE[1]) continue;
+      b.reload = this.flakInterval;
+      // Lead the target: where will you be when a shell gets there?
+      let t = d / FLAK_SPEED;
+      for (let i = 0; i < 3; i++) t = dist(add(playerPos, scale(playerVelocity, t)), b.pos) / FLAK_SPEED;
+      const r = () => this.rng.uniform(-1, 1) * FLAK_SPREAD;
+      const aimPoint = add(add(playerPos, scale(playerVelocity, t)), [r(), r(), r()]);
+      const fuse = dist(aimPoint, b.pos) / FLAK_SPEED;
+      this.shells.push({ pos: b.pos, velocity: scale(normalize(sub(aimPoint, b.pos)), FLAK_SPEED), fuse, age: 0 });
+    }
+    for (const burst of this.bursts) burst.age += dt;
+    this.bursts = this.bursts.filter((b) => b.age < BURST_TIME);
+    this.shells = this.shells.filter((s) => {
+      s.age += dt;
+      s.pos = add(s.pos, scale(s.velocity, dt));
+      if (s.age < s.fuse) return !scene.solid(s.pos);
+      this.bursts.push({ pos: s.pos, age: 0 });
+      events.flak = true;
+      if (dist(s.pos, playerPos) < FLAK_RADIUS) {
+        this.hull = Math.max(0, this.hull - 1);
+        events.hit = true;
+      }
+      return false;
+    });
+  }
+
   /** Steer, move and blow up the missiles, and age their smoke. */
-  private flyMissiles(dt: number, scene: Scene, enemies: readonly Traffic[], events: Events): void {
+  private flyMissiles(dt: number, scene: Scene, targets: readonly Target[], events: Events): void {
     for (const puff of this.smoke) puff.age += dt;
     this.smoke = this.smoke.filter((p) => p.age < SMOKE_TIME);
     this.smokeClock += dt;
@@ -272,17 +368,16 @@ export class Combat {
         m.velocity = add(m.velocity, [0, -9.8 * dt, 0]); // falling clear of the wing
       } else {
         speed = Math.min(MISSILE_TOP_SPEED, speed + MISSILE_ACCEL * dt);
-        const target = enemies.find((e) => e.id === m.target && !this.downed.has(e.id));
+        const target = targets.find((e) => e.id === m.target && !this.downed.has(e.id));
         if (target) dir = turnToward(dir, normalize(sub(target.pos, m.pos)), MISSILE_TURN * dt);
         m.velocity = scale(dir, speed);
         if (puffNow) this.smoke.push({ pos: m.pos, age: 0 });
       }
       m.pos = add(m.pos, scale(m.velocity, dt));
-      const hit = enemies.find((e) => !this.downed.has(e.id) && segmentDistance(e.pos, prev, m.pos) < MISSILE_HIT_RADIUS);
+      const hit = targets.find((e) => !this.downed.has(e.id) && segmentDistance(e.pos, prev, m.pos) < MISSILE_HIT_RADIUS);
       if (hit) {
-        this.downed.add(hit.id);
-        this.blasts.push({ pos: hit.pos, age: 0 });
-        events.killed = true;
+        this.damageTarget(hit, MISSILE_DAMAGE, events);
+        if (!this.downed.has(hit.id)) this.blasts.push({ pos: m.pos, age: 0 }); // it took the hit and flies on
         return false;
       }
       if (m.age > MISSILE_LIFE || m.pos[1] <= 0 || scene.solid(m.pos)) {

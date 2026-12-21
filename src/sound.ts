@@ -202,6 +202,11 @@ export class Sounds {
     this.playOnce('shot', makeShot, 0.25);
   }
 
+  /** A flak shell bursting nearby: a short, dull bang. */
+  flak(): void {
+    this.playOnce('flak', makeBoom, 0.22);
+  }
+
   /** A missile launching. */
   missile(): void {
     this.playOnce('missile', makeMissile, 0.6);

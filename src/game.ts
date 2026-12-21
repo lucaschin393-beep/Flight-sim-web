@@ -1,6 +1,8 @@
 /** Game state and the per-frame rules: flying, landing, crashing, wings, maps. No DOM or WebGL here. */
 import { AIRCRAFT } from './aircraft';
 import { AIM_DISTANCE, Combat, HULL, lockOn } from './combat';
+import type { Target } from './combat';
+import { batterySites } from './flak';
 import type { Aircraft } from './aircraft';
 import { CITY_FLEET, COIN_RADIUS, COIN_VALUE } from './fleet';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
@@ -139,10 +141,19 @@ export class Game {
   }
 
   /** The enemy a missile fired now would chase (marked on screen), or null. */
-  get missileLock(): Traffic | null {
+  get missileLock(): Target | null {
     const aim = this.aimPoint;
     if (!aim || this.combat.missilesLeft === 0) return null;
-    return lockOn(this.camera.pos, aim, this.traffic.filter((t) => t.enemy && !this.combat.downed.has(t.id)));
+    const enemies = this.traffic.filter((t) => t.enemy && !this.combat.downed.has(t.id));
+    return lockOn(this.camera.pos, aim, [...enemies, ...this.combat.activeBatteries]);
+  }
+
+  /** The guns for this level: none in World 1; World 3 has more anti-aircraft guns, firing faster. */
+  private newCombat(): Combat {
+    const world = this.levelIndex === null ? 0 : worldOf(this.levelIndex);
+    if (world === 0) return new Combat();
+    const level = LEVELS[this.levelIndex!];
+    return world === 2 ? new Combat(0.65, batterySites(level, 4), 1.8) : new Combat(0.9, batterySites(level, 2), 2.2);
   }
 
   // -- player commands ----------------------------------------------------
@@ -199,7 +210,7 @@ export class Game {
     this.world = new CityWorld(LEVELS[this.levelIndex]);
     this.landedAt = null;
     this.restart();
-    const guns = worldOf(index) === 0 ? '' : '  -  hold F to shoot the enemy planes';
+    const guns = worldOf(index) === 0 ? '' : '  -  F to shoot, X for missiles, and watch out for flak';
     this.notify(`World ${worldOf(index) + 1}, level ${(index % LEVELS_PER_WORLD) + 1}: land at ${LEVELS[index].destination}${guns}`, 4);
   }
 
@@ -321,6 +332,7 @@ export class Game {
     });
     if (events.fired) sounds.shot();
     if (events.launched) sounds.missile();
+    if (events.flak) sounds.flak();
     if (events.killed) sounds.boom();
     if (events.hit) {
       sounds.wingSnap();
@@ -461,7 +473,7 @@ export class Game {
     this.levelDone = false;
     this.takenCoins = new Set();
     this.wrecked = null;
-    this.combat = new Combat(this.levelIndex !== null && worldOf(this.levelIndex) === 2 ? 0.65 : 0.9);
+    this.combat = this.newCombat();
     if (this.levelIndex !== null) {
       this.plane.startAt(LEVELS[this.levelIndex].start);
     } else if (this.landedAt && this.status && this.status.text.startsWith('Landed')) {
