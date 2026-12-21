@@ -108,8 +108,8 @@ export function facadeGeometries(list: readonly Facade[]): [number, THREE.Buffer
 
 /** The runway beacons, the see-through walls of the flight zone and the gold coins. */
 /** Longest a tracer streak is drawn, in metres: yours fly much faster than the enemy's. */
-const TRACER_LENGTH = { mine: 16, enemy: 7 };
-const TRACER_COLORS = { mine: { core: 0xfff3c8, glow: 0xff9a2a }, enemy: { core: 0xffd0b0, glow: 0xff3010 } };
+const TRACER_LENGTH = { mine: 24, enemy: 11 };
+const TRACER_COLORS = { mine: { core: 0xffffe8, glow: 0xffb030 }, enemy: { core: 0xffe0c8, glow: 0xff4818 } };
 
 const MISSILE_LENGTH = 3.2; // metres, as drawn in flight
 
@@ -156,7 +156,7 @@ function tracerMesh(): THREE.Group {
     }));
   };
   const group = new THREE.Group();
-  group.add(streak(0.13, 1), streak(0.45, 0.45));
+  group.add(streak(0.16, 1), streak(0.42, 0.85));
   return group;
 }
 
@@ -272,7 +272,7 @@ export class LevelMarkers {
       tracer.lookAt(ahead.set(b.pos[0] + b.velocity[0], b.pos[1] + b.velocity[1], -(b.pos[2] + b.velocity[2])));
       // Never longer than the path flown so far, so a streak doesn't reach back behind the gun.
       const length = Math.max(0.5, Math.min(TRACER_LENGTH[kind], b.age * speed));
-      const girth = b.mine ? 1 : 1.6;
+      const girth = b.mine ? 2.4 : 3.2;
       tracer.scale.set(girth, girth, length);
       const [core, glow] = tracer.children as THREE.Mesh[];
       (core.material as THREE.MeshBasicMaterial).color.set(TRACER_COLORS[kind].core);
@@ -294,7 +294,7 @@ export class LevelMarkers {
       sprite.position.set(f.pos[0], f.pos[1], -f.pos[2]);
       const fade = 1 - f.age / FLASH_TIME;
       // A different size every shot, so a burst flickers.
-      sprite.scale.setScalar((f.mine ? 2.6 : 2.0) * (0.7 + 0.6 * Math.random()));
+      sprite.scale.setScalar((f.mine ? 4.5 : 3.5) * (0.7 + 0.6 * Math.random()));
       sprite.material.opacity = fade;
       sprite.material.color.set(f.mine ? 0xffe0a0 : 0xff9060);
     });

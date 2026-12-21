@@ -38,7 +38,8 @@ export function onStrip(level: Level, x: number, z: number): boolean {
 
 const START: Vec3 = [0, 80, 0];
 
-export const LEVELS: readonly Level[] = [
+/** The levels as first laid out; LEVELS is these squeezed tighter (see tighten). */
+const LAYOUT: readonly Level[] = [
   {
     name: 'First Flight', destination: 'Old Town Square', halfWidth: 200, ceiling: 220, start: START,
     // starts late, to leave time for the tutorial
@@ -242,7 +243,7 @@ export const LEVELS: readonly Level[] = [
   {
     name: 'Sunset Showdown', destination: 'Crimson Airfield', halfWidth: 330, ceiling: 280, start: START,
     rows: [{ z: 500, gap: 100, width: 85 }, { z: 920, gap: -100, width: 84 }, { z: 1400, over: 130 },
-      { z: 1860, gap: 100, width: 84 }, { z: 2280, gap: -100, width: 84 }, { z: 2700, gap: 100, width: 83 },
+      { z: 1860, gap: 90, width: 84 }, { z: 2280, gap: -90, width: 84 }, { z: 2700, gap: 90, width: 83 },
       { z: 3180, over: 130 }, { z: 3640, gap: -100, width: 83 }, { z: 4060, gap: 90, width: 82 },
       { z: 4480, gap: -90, width: 82 }, { z: 4900, gap: 0, width: 80 }],
     runway: { x: 0, z: 5900 },
@@ -279,6 +280,26 @@ export function levelCoins(level: Level): Vec3[] {
     between(last, down, 0.3, -40, 0), between(last, down, 0.6, 30, 0),
   ];
 }
+
+const ZONE_SCALE = 0.7; // how much narrower the flight zone is than first laid out
+/** And the gaps between the towers, by world: Crimson Dusk's were already the tightest, behind the hardest turns. */
+const GAP_SCALE = [0.8, 0.8, 0.88];
+const ZONE_MARGIN = 30; // metres the zone always leaves outside every gap, coin and the runway
+
+/** A level with a narrower flight zone and narrower gaps, but never so narrow that a gap or coin is outside it. */
+function tighten(level: Level, index: number): Level {
+  const scale = GAP_SCALE[Math.floor(index / LEVELS_PER_WORLD)];
+  const rows = level.rows.map((r) => ('gap' in r ? { ...r, width: Math.round(r.width * scale) } : r));
+  const squeezed = { ...level, rows };
+  const needed = Math.max(
+    ...rows.map((r) => ('gap' in r ? Math.abs(r.gap) + r.width / 2 : 0)),
+    ...levelCoins(squeezed).map((c) => Math.abs(c[0])),
+    Math.abs(level.runway.x) + STRIP_HALF_WIDTH,
+  ) + ZONE_MARGIN;
+  return { ...squeezed, halfWidth: Math.round(Math.max(level.halfWidth * ZONE_SCALE, needed)) };
+}
+
+export const LEVELS: readonly Level[] = LAYOUT.map((level, i) => tighten(level, i));
 
 const CITY_MAP = new GameMap('City', 'Streets and towers.', 101, {
   level: -99, land: [[104, 106, 112], [96, 98, 104]], far: [100, 104, 108],
