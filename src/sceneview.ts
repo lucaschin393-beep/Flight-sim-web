@@ -142,8 +142,10 @@ class PlaneView {
     setFrame(this.group, plane.pos, right, up, fwd);
     const gearOut = plane.gear > 0.5;
     this.gearParts.forEach((m) => { m.visible = gearOut; });
-    this.wingL.forEach((m) => { m.visible = m.visible && plane.wingLost !== 'left'; });
-    this.wingR.forEach((m) => { m.visible = m.visible && plane.wingLost !== 'right'; });
+    // Set from scratch every frame, so a wing broken off on one flight is back on the next.
+    const shown = (m: THREE.Object3D, side: 'left' | 'right') => (this.gearParts.includes(m as THREE.Mesh) ? gearOut : true) && plane.wingLost !== side;
+    this.wingL.forEach((m) => { m.visible = shown(m, 'left'); });
+    this.wingR.forEach((m) => { m.visible = shown(m, 'right'); });
     for (const prop of this.props) prop.rotation.z = plane.propAngle;
     if (this.flame) {
       const polys = plane.spec.flamePolys(plane.throttle, plane.propAngle);

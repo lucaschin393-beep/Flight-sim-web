@@ -305,6 +305,20 @@ describe('collisions and wings', () => {
     expect(p.collisionResult(right)).toBe('crash');
   });
 
+  it('gets its wing back when it starts again', () => {
+    // Compared with a plane that never lost a wing and started again the same way (gear and all).
+    const respawns = [(q: Plane) => q.reset(), (q: Plane) => q.startAt([0, 80, 0]), (q: Plane) => q.resetAt([0, 0, 0], 0)];
+    for (const respawn of respawns) {
+      const p = new Plane(), whole = new Plane();
+      p.loseWing('right');
+      respawn(p);
+      respawn(whole);
+      expect(p.wingLost).toBeNull();
+      expect(p.worldPolys().length).toBe(whole.worldPolys().length);
+      expect(p.collisionPoints().length).toBe(whole.collisionPoints().length);
+    }
+  });
+
   it('the plane keeps turning toward the missing wing', () => {
     for (const [side, sign] of [['left', -1], ['right', 1]] as const) {
       const p = new Plane();
