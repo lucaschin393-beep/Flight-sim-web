@@ -14,6 +14,7 @@ import { particleLook } from './explosion';
 import { polysToGeometry, setFrame, toThree } from './geometry';
 import type { GameMap } from './maps';
 import { TILE, CELL } from './maps';
+import { missilePolys } from './meshes';
 import type { Poly } from './meshes';
 import type { Plane } from './plane';
 import type { RGB, Vec3 } from './vec';
@@ -36,6 +37,8 @@ export interface Frame {
   /** Extra offset for the camera (explosion shake), in game coordinates. */
   shake: readonly [number, number, number];
   drawPlane: boolean;
+  /** Missiles still hanging under your wings (City Run Worlds 2 and 3). */
+  missilesLoaded: number;
   wrecked: boolean;
   explosion: Explosion | null;
   wingPieces: readonly Piece[];
@@ -83,6 +86,7 @@ class PlaneView {
   private readonly wingL: THREE.Object3D[] = [];
   private readonly wingR: THREE.Object3D[] = [];
   private readonly props: THREE.Mesh[] = [];
+  private readonly missiles: THREE.Mesh[] = [];
   private readonly flame: THREE.Mesh | null;
 
   constructor(readonly spec: Aircraft, material: THREE.Material, flameMaterial: THREE.Material | null,
@@ -110,6 +114,15 @@ class PlaneView {
         this.props.push(prop);
       }
     }
+    // The missiles under the wings, in the order they are fired.
+    if (spec.pylons.length) {
+      const geo = polysToGeometry(missilePolys(spec.missileLength));
+      for (const [x, y, z] of spec.pylons) {
+        const m = mesh(geo);
+        m.position.set(x, y, -z);
+        this.missiles.push(m);
+      }
+    }
     this.flame = spec.exhaust && flameMaterial ? new THREE.Mesh(new THREE.BufferGeometry(), flameMaterial) : null;
     if (this.flame) {
       this.flame.frustumCulled = false;
@@ -119,8 +132,13 @@ class PlaneView {
     this.group.visible = false;
   }
 
-  update(plane: Plane): void {
+  update(plane: Plane, missilesLoaded = 0): void {
     const [fwd, right, up] = plane.basis;
+    const fired = this.missiles.length - missilesLoaded;
+    this.missiles.forEach((m, i) => {
+      const side = plane.spec.pylons[i][0] < 0 ? 'left' : 'right';
+      m.visible = i >= fired && plane.wingLost !== side;
+    });
     setFrame(this.group, plane.pos, right, up, fwd);
     const gearOut = plane.gear > 0.5;
     this.gearParts.forEach((m) => { m.visible = gearOut; });
@@ -361,19 +379,19 @@ export class SceneView {
     return v;
   }
 
-  private updatePlane(plane: Plane, show: boolean): void {
+  private updatePlane(plane: Plane, show: boolean, missiles: number): void {
     for (const views of [this.planeViews, this.shadowViews]) {
       for (const v of views.values()) v.group.visible = false;
     }
     if (!show) return;
     const view = this.viewFor(plane.spec, false);
     view.group.visible = true;
-    view.update(plane);
+    view.update(plane, missiles);
     // The shadow: the same model squashed onto the ground along the sun direction.
     if (plane.altitude < 700) {
       const sv = this.viewFor(plane.spec, true);
       sv.group.visible = true;
-      sv.update(plane);
+      sv.update(plane, missiles);
       const a = SUN_FOR_SHADOW[0] / SUN_FOR_SHADOW[1], c = SUN_FOR_SHADOW[2] / SUN_FOR_SHADOW[1], h = SHADOW_Y;
       this.shadowRoot.matrix.set(1, -a, 0, a * h, 0, 0, 0, h, 0, -c, 1, c * h, 0, 0, 0, 1);
       this.shadowRoot.matrixWorldNeedsUpdate = true;
@@ -466,8 +484,8 @@ export class SceneView {
     this.waterMaterial.color.setScalar(1 + 0.04 * Math.sin(f.time * 0.9));
 
     this.updateHitboxes(f.hitboxes);
-    this.markers.animate(f.time, f.takenCoins, f.traffic, f.combat.bullets, f.combat.blasts, f.combat.flashes);
-    this.updatePlane(f.plane, f.drawPlane && !f.wrecked);
+    this.markers.animate(f.time, f.takenCoins, f.traffic, f.combat);
+    this.updatePlane(f.plane, f.drawPlane && !f.wrecked, f.missilesLoaded);
     const pieces = [...(f.explosion ? f.explosion.pieces : []), ...f.wingPieces];
     this.updatePieces(pieces);
     this.updateParticles(f.explosion);

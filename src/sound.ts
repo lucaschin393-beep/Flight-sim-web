@@ -1,7 +1,7 @@
 /** Web Audio playback of the generated sounds. Everything quietly does nothing until unlocked. */
 import { Rng } from './rng';
 import {
-  ENGINES, LAYER_GAIN, RATE, makeBoom, makeCoin, makeEngineLayer, makeFire, makeGearMotor, makeJet, makeRoll, makeShot,
+  ENGINES, LAYER_GAIN, RATE, makeBoom, makeCoin, makeEngineLayer, makeFire, makeGearMotor, makeJet, makeMissile, makeRoll, makeShot,
   makeSnap, makeSplash, makeThunk, makeTouchdown, normalize,
 } from './soundgen';
 
@@ -200,6 +200,11 @@ export class Sounds {
   /** One round from your guns. */
   shot(): void {
     this.playOnce('shot', makeShot, 0.25);
+  }
+
+  /** A missile launching. */
+  missile(): void {
+    this.playOnce('missile', makeMissile, 0.6);
   }
 
   /** An enemy going up, some way off. */

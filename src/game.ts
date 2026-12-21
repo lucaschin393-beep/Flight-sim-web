@@ -1,6 +1,6 @@
 /** Game state and the per-frame rules: flying, landing, crashing, wings, maps. No DOM or WebGL here. */
 import { AIRCRAFT } from './aircraft';
-import { AIM_DISTANCE, Combat, HULL } from './combat';
+import { AIM_DISTANCE, Combat, HULL, lockOn } from './combat';
 import type { Aircraft } from './aircraft';
 import { CITY_FLEET, COIN_RADIUS, COIN_VALUE } from './fleet';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
@@ -42,7 +42,8 @@ export interface Controls {
   roll: number; // +1 bank right
   throttle: number; // +1 more
   brake: boolean;
-  fire?: boolean; // guns, in World 2
+  fire?: boolean; // guns, in Worlds 2 and 3
+  missile?: boolean; // the missile key is held
 }
 
 const RED = [255, 90, 80] as const;
@@ -130,6 +131,18 @@ export class Game {
   get aimPoint(): Vec3 | null {
     if (this.levelIndex === null || worldOf(this.levelIndex) === 0 || this.status !== null) return null;
     return add(this.plane.pos, scale(this.plane.basis[0], AIM_DISTANCE));
+  }
+
+  /** Missiles still under your wings: none outside Worlds 2 and 3. */
+  get missilesLoaded(): number {
+    return this.aimPoint ? this.combat.missilesLeft : 0;
+  }
+
+  /** The enemy a missile fired now would chase (marked on screen), or null. */
+  get missileLock(): Traffic | null {
+    const aim = this.aimPoint;
+    if (!aim || this.combat.missilesLeft === 0) return null;
+    return lockOn(this.camera.pos, aim, this.traffic.filter((t) => t.enemy && !this.combat.downed.has(t.id)));
   }
 
   // -- player commands ----------------------------------------------------
@@ -231,7 +244,7 @@ export class Game {
     const level = LEVELS[this.levelIndex], [x, y, z] = this.plane.pos;
     return {
       coins: this.hangar.coins,
-      guns: worldOf(this.levelIndex) >= 1 ? { hull: this.combat.hull, max: HULL } : null,
+      guns: worldOf(this.levelIndex) >= 1 ? { hull: this.combat.hull, max: HULL, missiles: this.combat.missilesLeft } : null,
       // metres to an oncoming plane that is on your line, or null
       warning: this.traffic.map((t) => [t.pos[0] - x, t.pos[1] - y, t.pos[2] - z])
         .filter(([dx, dy, dz]) => dz > 0 && dz < 600 && Math.abs(dx) < 30 && Math.abs(dy) < 20)
@@ -295,17 +308,19 @@ export class Game {
   }
 
   /** Both sides' guns: only in World 2. */
-  private shoot(dt: number, firing: boolean): void {
+  private shoot(dt: number, firing: boolean, launching: boolean): void {
     if (this.levelIndex === null || worldOf(this.levelIndex) === 0) return;
     const { plane, world, sounds, combat } = this;
     const events = combat.update(dt, {
       playerPos: plane.pos, playerForward: plane.basis[0], playerSpeed: plane.speed,
       playerRadius: plane.spec.boundingRadius, firing, traffic: this.traffic,
       playerGuns: plane.spec.guns.map((g) => plane.localToWorld(g)),
+      playerPylons: plane.spec.pylons.map((g) => plane.localToWorld(g)), launching,
       sightFrom: this.camera.pos, sightTo: this.aimPoint ?? undefined,
       solid: (p) => world.solidAt(p),
     });
     if (events.fired) sounds.shot();
+    if (events.launched) sounds.missile();
     if (events.killed) sounds.boom();
     if (events.hit) {
       sounds.wingSnap();
@@ -505,7 +520,7 @@ export class Game {
         }
       }
       if (this.status === null) this.checkTraffic(prevPos, dt);
-      if (this.status === null) this.shoot(dt, input.fire ?? false);
+      if (this.status === null) this.shoot(dt, input.fire ?? false, input.missile ?? false);
       if (this.status === null) this.checkBounds();
     }
 

@@ -63,17 +63,34 @@ export function prism(v: Vec3[], color: RGB): Poly[] {
 
 /** Smooth body along z. stations: [z, halfWidth, halfHeight, centreY], nose first. */
 /**
+ * A missile `len` long, centred on the origin with its nose toward +z: a white body with a dark
+ * seeker head, a red band and four tail fins.
+ */
+export function missilePolys(len: number): Poly[] {
+  const r = len * 0.055, h = len / 2;
+  const white: RGB = [232, 234, 236], dark: RGB = [40, 42, 48], red: RGB = [200, 40, 40];
+  const polys = loft([[-h, r * 0.8, r * 0.8, 0], [-h + 0.06 * len, r, r, 0], [h - 0.22 * len, r, r, 0],
+    [h - 0.18 * len, r, r, 0], [h - 0.08 * len, r * 0.75, r * 0.75, 0], [h, 0, 0, 0]], 8,
+    (k) => (k === 2 ? red : k >= 4 ? dark : white));
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { // tail fins
+    polys.push(...box(dx * r * 1.9, dy * r * 1.9, -h + 0.1 * len, dx ? r * 2.2 : 0.02 * len, dy ? r * 2.2 : 0.02 * len, 0.16 * len, dark));
+  }
+  return polys;
+}
+
+/**
  * A gun pod slung under a wing at (x, y): a pointed pod from zBack to zFront with a pylon up to the
  * wing, and a barrel sticking out of its nose to `muzzle`, the z where the bullets come out.
  */
-export function gunPod(x: number, y: number, zBack: number, zFront: number, muzzle: number, r: number, body: RGB, barrel: RGB): Poly[] {
-  const len = zFront - zBack;
+export function gunPod(x: number, y: number, zBack: number, zFront: number, muzzle: number, r: number, body: RGB, barrel: RGB,
+                       pylonTop = y + 1.7 * r): Poly[] {
+  const len = zFront - zBack, pylonBottom = y + 0.5 * r;
   return [
     ...loft([[zBack, 0.0, 0.0, y], [zBack + 0.15 * len, r * 0.8, r * 0.8, y], [zFront - 0.25 * len, r, r, y],
       [zFront, r * 0.55, r * 0.55, y]], 8, () => body, x),
     ...loft([[zFront - 0.05, r * 0.3, r * 0.3, y], [muzzle - 0.15, r * 0.3, r * 0.3, y], [muzzle - 0.1, r * 0.42, r * 0.42, y],
       [muzzle, r * 0.42, r * 0.42, y]], 6, () => barrel, x),
-    ...box(x, y + r * 1.1, zBack + 0.5 * len, r * 0.35, r * 1.2, len * 0.55, body), // pylon
+    ...box(x, (pylonBottom + pylonTop) / 2, zBack + 0.5 * len, r * 0.35, pylonTop - pylonBottom, len * 0.55, body), // pylon
   ];
 }
 

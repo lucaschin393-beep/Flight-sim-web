@@ -39,6 +39,7 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `V` | City Run hangar: buy and pick airliners |
 | `O` | City Run: switch world |
 | `F` (hold) | Shoot (Worlds 2 and 3) |
+| `X` | Fire a missile (Worlds 2 and 3; it chases the enemy in the red LOCK diamond) |
 | `Enter` | Next level (after finishing one) |
 | `R` | Restart (after a safe landing: carry on from where you landed) |
 | `K` (or the button) | Show / hide hitboxes: what can hit what, colour-coded |
@@ -95,7 +96,8 @@ side. Big airliners must be avoided. Black and red fighters shoot at you: hold `
 hits bring one down), or weave to dodge. Five hits and you are shot down. Your bullets fly dead straight, with no homing,
 at whatever is under the green crosshair. Every City Run airliner, and every fighter, carries a gun pod under
 each wing; the two guns fire in turn, each round a glowing tracer (yellow-white yours, red the enemy's) with a muzzle
-flash. Each level unlocks when you land the one before it; `N` cycles through the
+flash. Four missiles hang under the wings too: press `X` and one drops clear, lights its motor and, if an
+enemy was in the red LOCK diamond, steers after it trailing smoke; one hit brings it down. Each level unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
 City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it

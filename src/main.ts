@@ -144,6 +144,7 @@ function controls(): Controls {
     throttle: held('ShiftLeft', 'ShiftRight', 'KeyE', 'ArrowUp') - held('ControlLeft', 'ControlRight', 'KeyQ', 'ArrowDown'),
     brake: down.has('KeyB'),
     fire: down.has('KeyF'),
+    missile: down.has('KeyX'),
   };
 }
 
@@ -160,6 +161,7 @@ function frame(now: number): void {
     camera: game.camera,
     shake: game.shake(),
     drawPlane: !game.firstPerson,
+    missilesLoaded: game.missilesLoaded,
     wrecked: game.explosion !== null,
     explosion: game.explosion,
     wingPieces: game.wingPieces,
@@ -177,6 +179,7 @@ function frame(now: number): void {
     paused: game.paused && started,
     firstPerson: game.firstPerson,
     crosshair: game.aimPoint ? scene.toScreen(game.aimPoint) : null,
+    lock: game.missileLock ? scene.toScreen(game.missileLock.pos) : null,
     flash: game.explosion ? game.explosion.flash : 0,
     level: game.levelState,
     tutorial: game.tutorialState,

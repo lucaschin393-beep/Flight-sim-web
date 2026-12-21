@@ -20,6 +20,19 @@ const ENEMY_LIFE = 4; // s an enemy bullet flies (they are slower)
 export const BLAST_TIME = 0.7;
 export const FLASH_TIME = 0.06; // s a muzzle flash lasts
 
+export const MISSILES = 4; // per level
+const MISSILE_INTERVAL = 0.8; // s between launches while X is held
+const MISSILE_DROP = 0.25; // s a missile falls clear of the wing before its motor lights
+const MISSILE_ACCEL = 220; // m/s² once the motor is lit
+const MISSILE_TOP_SPEED = 300; // m/s
+const MISSILE_TURN = 2.2; // rad/s the fins can steer it
+const MISSILE_LIFE = 6; // s before it blows up on its own
+export const MISSILE_HIT_RADIUS = 9;
+/** How far off the line of sight (radians) and how far away an enemy can be locked on to. */
+const LOCK_ANGLE = 0.2, LOCK_RANGE = 1500;
+export const SMOKE_TIME = 1.6; // s a puff of missile smoke lasts
+const SMOKE_EVERY = 0.02; // s between puffs
+
 export interface Bullet {
   pos: Vec3;
   velocity: Vec3;
@@ -28,6 +41,20 @@ export interface Bullet {
 }
 
 export interface Blast {
+  pos: Vec3;
+  age: number;
+}
+
+/** A missile in flight, steering after `target` (an enemy's id) if it was locked on at launch. */
+export interface Missile {
+  pos: Vec3;
+  velocity: Vec3;
+  target: number | null;
+  age: number;
+}
+
+/** One puff of a missile's smoke trail. */
+export interface Puff {
   pos: Vec3;
   age: number;
 }
@@ -48,7 +75,11 @@ export interface Scene {
   playerRadius: number;
   /** Where your guns' muzzles are now; with none, bullets leave from the nose. */
   playerGuns?: readonly Vec3[];
+  /** Where the missiles hang (under the wings); with none, they drop from under the nose. */
+  playerPylons?: readonly Vec3[];
   firing: boolean;
+  /** The missile key is held. */
+  launching?: boolean;
   /** The eye looking through the crosshair, and the point the crosshair marks (see aimAt). */
   sightFrom?: Vec3;
   sightTo?: Vec3;
@@ -61,6 +92,7 @@ export interface Events {
   fired: boolean;
   hit: boolean; // you were hit
   killed: boolean;
+  launched?: boolean; // a missile left the rail
 }
 
 /**
@@ -80,6 +112,30 @@ export function aimAt(eye: Vec3, sight: Vec3, enemies: readonly Traffic[]): Vec3
   return best;
 }
 
+/**
+ * The enemy a missile would lock on to: the one closest to the line of sight from the eye through
+ * the crosshair, within LOCK_ANGLE of it and LOCK_RANGE of the eye; or null.
+ */
+export function lockOn(eye: Vec3, sight: Vec3, enemies: readonly Traffic[]): Traffic | null {
+  const ray = normalize(sub(sight, eye));
+  let best: Traffic | null = null, bestAngle = LOCK_ANGLE;
+  for (const e of enemies) {
+    const to = sub(e.pos, eye), d = length(to);
+    if (d === 0 || d > LOCK_RANGE) continue;
+    const angle = Math.acos(Math.min(1, dot(to, ray) / d));
+    if (angle < bestAngle) [best, bestAngle] = [e, angle];
+  }
+  return best;
+}
+
+/** Turn unit vector `from` toward unit vector `to` by at most `max` radians. */
+function turnToward(from: Vec3, to: Vec3, max: number): Vec3 {
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot(from, to))));
+  if (angle <= max) return to;
+  const t = max / angle; // close enough to a rotation for small steps
+  return normalize(add(scale(from, 1 - t), scale(to, t)));
+}
+
 /** Closest distance from `p` to the segment a-b. */
 function segmentDistance(p: Vec3, a: Vec3, b: Vec3): number {
   const ab = sub(b, a), lenSq = dot(ab, ab);
@@ -91,6 +147,9 @@ export class Combat {
   bullets: Bullet[] = [];
   blasts: Blast[] = [];
   flashes: Flash[] = [];
+  missiles: Missile[] = [];
+  smoke: Puff[] = [];
+  missilesLeft = MISSILES;
   hull = HULL;
   /** Ids of the enemy fighters shot down. */
   readonly downed = new Set<number>();
@@ -100,6 +159,9 @@ export class Combat {
   /** Which gun fires next: they take turns. */
   private nextGun = 0;
   private readonly enemyGun = new Map<number, number>();
+  private missileCooldown = 0;
+  private nextPylon = 0;
+  private smokeClock = 0;
 
   /** `enemyInterval`: seconds between an enemy's shots. */
   constructor(private readonly enemyInterval = 0.9) {}
@@ -124,6 +186,18 @@ export class Combat {
       this.flashes.push({ pos, velocity: scale(playerForward, scene.playerSpeed), mine: true, age: 0 });
       events.fired = true;
     }
+
+    this.missileCooldown -= dt;
+    if (scene.launching && this.missileCooldown <= 0 && this.missilesLeft > 0) {
+      this.missileCooldown = MISSILE_INTERVAL;
+      this.missilesLeft--;
+      const pylons = scene.playerPylons ?? [];
+      const pos = pylons.length ? pylons[this.nextPylon++ % pylons.length] : add(playerPos, [0, -1, 0]);
+      const target = scene.sightFrom && scene.sightTo ? lockOn(scene.sightFrom, scene.sightTo, enemies) : null;
+      this.missiles.push({ pos, velocity: scale(playerForward, scene.playerSpeed), target: target?.id ?? null, age: 0 });
+      events.launched = true;
+    }
+    this.flyMissiles(dt, scene, enemies, events);
 
     for (const e of enemies) {
       const ahead = e.pos[2] - playerPos[2];
@@ -180,5 +254,42 @@ export class Combat {
     for (const blast of this.blasts) blast.age += dt;
     this.blasts = this.blasts.filter((b) => b.age < BLAST_TIME);
     return events;
+  }
+
+  /** Steer, move and blow up the missiles, and age their smoke. */
+  private flyMissiles(dt: number, scene: Scene, enemies: readonly Traffic[], events: Events): void {
+    for (const puff of this.smoke) puff.age += dt;
+    this.smoke = this.smoke.filter((p) => p.age < SMOKE_TIME);
+    this.smokeClock += dt;
+    const puffNow = this.smokeClock >= SMOKE_EVERY;
+    if (puffNow) this.smokeClock = 0;
+    this.missiles = this.missiles.filter((m) => {
+      const prev = m.pos;
+      m.age += dt;
+      let speed = length(m.velocity);
+      let dir = speed > 0 ? normalize(m.velocity) : scene.playerForward;
+      if (m.age < MISSILE_DROP) {
+        m.velocity = add(m.velocity, [0, -9.8 * dt, 0]); // falling clear of the wing
+      } else {
+        speed = Math.min(MISSILE_TOP_SPEED, speed + MISSILE_ACCEL * dt);
+        const target = enemies.find((e) => e.id === m.target && !this.downed.has(e.id));
+        if (target) dir = turnToward(dir, normalize(sub(target.pos, m.pos)), MISSILE_TURN * dt);
+        m.velocity = scale(dir, speed);
+        if (puffNow) this.smoke.push({ pos: m.pos, age: 0 });
+      }
+      m.pos = add(m.pos, scale(m.velocity, dt));
+      const hit = enemies.find((e) => !this.downed.has(e.id) && segmentDistance(e.pos, prev, m.pos) < MISSILE_HIT_RADIUS);
+      if (hit) {
+        this.downed.add(hit.id);
+        this.blasts.push({ pos: hit.pos, age: 0 });
+        events.killed = true;
+        return false;
+      }
+      if (m.age > MISSILE_LIFE || m.pos[1] <= 0 || scene.solid(m.pos)) {
+        this.blasts.push({ pos: m.pos, age: 0 });
+        return false;
+      }
+      return true;
+    });
   }
 }

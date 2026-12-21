@@ -1,7 +1,7 @@
 /** City Run's airliners: the free starter and the better ones bought with coins. */
 import { Aircraft } from './aircraft';
 import type { AircraftOptions } from './aircraft';
-import { airlinerMesh, gunPod } from './meshes';
+import { airlinerMesh, box, gunPod } from './meshes';
 import type { Model, Poly } from './meshes';
 import type { RGB, Vec3 } from './vec';
 
@@ -12,13 +12,18 @@ export interface CityPlane {
 }
 
 /** Where the gun pods hang under the wings, before shrinking: [x, y, muzzle z]. */
-const GUN_X = 9.1, GUN_Y = -1.2, MUZZLE_Z = 1.6;
-const POD: RGB = [70, 74, 82], BARREL: RGB = [28, 28, 32];
+const GUN_X = 9.1, GUN_Y = -2.3, MUZZLE_Z = 2.4;
+/** The missiles under the wings, before shrinking, outer pair first: [x, y, z of the middle]. */
+const PYLONS: readonly Vec3[] = [[14.0, -1.0, -5.6], [-14.0, -1.0, -5.6], [11.6, -1.3, -5.0], [-11.6, -1.3, -5.0]];
+const MISSILE_LENGTH = 4.0;
+const POD: RGB = [150, 156, 166], BARREL: RGB = [30, 30, 34];
 
 /** The airliner model in a new tail colour with a gun under each wing, shrunk by `s` so it fits between the towers. */
 function liner(accent: RGB, s: number): Model {
   const model = airlinerMesh(accent);
-  for (const side of [1, -1]) model.body.push(...gunPod(side * GUN_X, GUN_Y, -4.2, -0.2, MUZZLE_Z, 0.5, POD, BARREL));
+  for (const side of [1, -1]) model.body.push(...gunPod(side * GUN_X, GUN_Y, -7.2, 0.4, MUZZLE_Z, 0.8, POD, BARREL, -0.4));
+  // The launch rails stay on the wing after the missiles have gone (the missiles are drawn separately).
+  for (const [x, y, z] of PYLONS) model.body.push(...box(x, y + 0.65, z + 0.6, 0.16, 0.9, MISSILE_LENGTH * 0.5, BARREL));
   const shrink = (polys: Poly[]): Poly[] =>
     polys.map((p) => ({ ...p, verts: p.verts.map((v) => v.map((c) => c * s) as unknown as Vec3) }));
   return { body: shrink(model.body), gear: shrink(model.gear) };
@@ -29,6 +34,7 @@ function cityAircraft(name: string, accent: RGB, s: number,
   return new Aircraft(name, {
     ...handling,
     model: liner(accent, s), engine: 'airliner',
+    pylons: PYLONS.map((p) => p.map((c) => c * s) as unknown as Vec3), missileLength: MISSILE_LENGTH * s,
     guns: [[GUN_X * s, GUN_Y * s, MUZZLE_Z * s], [-GUN_X * s, GUN_Y * s, MUZZLE_Z * s]], wingZone: [3.0 * s, -8.5 * s, 3.6 * s],
     groundClearance: 3.4 * s, chaseDistance: 52 * s, chaseHeight: 15 * s, eye: [2.2 * s, 14 * s],
     maxPitch: 0.7, bankNoseDrop: 0.3,

@@ -102,6 +102,20 @@ export function makeShot(rng: Rng, seconds = 0.12): Float32Array {
   return out;
 }
 
+/** A missile leaving the rail: a clunk, then the motor's rushing roar fading away. */
+export function makeMissile(rng: Rng, seconds = 1.4): Float32Array {
+  const out = new Float32Array(Math.floor(RATE * seconds));
+  let low = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    low += 0.18 * (noise(rng) - low); // rumbly, filtered noise
+    const clunk = Math.sin(TAU * 110 * t) * Math.exp(-t / 0.04);
+    const roar = t < 0.2 ? 0 : (low * 2.2 + noise(rng) * 0.25) * Math.min(1, (t - 0.2) / 0.05) * Math.exp(-(t - 0.2) / 0.45);
+    out[i] = clunk + roar;
+  }
+  return out;
+}
+
 export function makeThunk(rng: Rng, seconds = 0.45): Float32Array {
   const n = Math.floor(RATE * seconds);
   const out = new Float32Array(n);

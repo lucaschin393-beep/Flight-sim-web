@@ -1,5 +1,6 @@
 /** On-screen display drawn on a 2D canvas above the 3D view: flight data, help and the cockpit frame. */
 import * as cfg from './config';
+import { MISSILES } from './combat';
 import { HITBOX_COLORS } from './hitboxes';
 import type { Plane } from './plane';
 import type { RGB } from './vec';
@@ -27,6 +28,7 @@ const HELP = [
   'V   City Run hangar (buy planes)',
   'O   City Run: switch world',
   'F (hold)   shoot (Worlds 2 and 3)',
+  'X   fire a missile (locks on to the enemy in the red diamond)',
 ];
 
 type Anchor = 'topleft' | 'topright' | 'midtop';
@@ -42,7 +44,7 @@ export interface Status {
 export interface LevelState {
   coins: number;
   warning: number | null; // metres to oncoming traffic on your line
-  guns: { hull: number; max: number } | null; // World 2 only
+  guns: { hull: number; max: number; missiles: number } | null; // Worlds 2 and 3
   taken: number; // gold coins picked up on this flight
   total: number;
   world: number;
@@ -75,6 +77,8 @@ export interface HudState {
   firstPerson: boolean;
   /** Where your guns point, on screen (Worlds 2 and 3). */
   crosshair: { x: number; y: number } | null;
+  /** The enemy a missile would lock on to, on screen. */
+  lock?: { x: number; y: number } | null;
   flash: number; // 0..1 white-out after an explosion
   level: LevelState | null;
   tutorial: { step: number; count: number; tip: string } | null;
@@ -120,6 +124,19 @@ export class Hud {
     c.fillText(text, x + 2, y + 2);
     c.fillStyle = color;
     c.fillText(text, x, y);
+  }
+
+  /** A red diamond round the enemy a missile would chase. */
+  private lockAt(x: number, y: number): void {
+    const c = this.ctx, r = 22;
+    for (const [color, width] of [[SHADOW, 4], ['rgba(255,70,60,0.95)', 2]] as const) {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.beginPath();
+      c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath();
+      c.stroke();
+    }
+    this.text('LOCK', x, y + r + 4, 'small', 'rgb(255,90,80)', 'midtop');
   }
 
   /** The gunsight: a ring with four ticks where your bullets will fly. */
@@ -179,6 +196,7 @@ export class Hud {
     }
     if (s.firstPerson && !(s.status && s.status.text.startsWith('CRASHED'))) this.cockpit(!s.crosshair);
     if (s.crosshair && !s.paused) this.crosshairAt(s.crosshair.x, s.crosshair.y);
+    if (s.lock && !s.paused) this.lockAt(s.lock.x, s.lock.y);
 
     const kmh = plane.speed * 3.6;
     this.text(`SPD ${pad(int(kmh), 3)} km/h    ALT ${pad(int(plane.altitude), 4)} m    HDG ${String(int(plane.headingDegrees)).padStart(3, '0')}    VS ${signed(plane.verticalSpeed)} m/s`, 16, 12, 'font');
@@ -253,6 +271,8 @@ export class Hud {
     if (l.guns) {
       const bar = '\u25a0'.repeat(l.guns.hull) + '\u25a1'.repeat(l.guns.max - l.guns.hull);
       this.text(`Hull ${bar}   F to shoot`, x, 176, 'font', l.guns.hull <= 2 ? BAD : GOOD, 'topright');
+      const racks = '\u25b2'.repeat(l.guns.missiles) + '\u25b3'.repeat(MISSILES - l.guns.missiles);
+      this.text(`Missiles ${racks}   X to fire`, x, 200, 'font', l.guns.missiles ? GOOD : BAD, 'topright');
     }
     if (!flying) return;
     if (l.tip) this.tipBox('TUTORIAL', l.tip);

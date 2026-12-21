@@ -2,12 +2,14 @@
 import * as THREE from 'three';
 import { COIN_RADIUS } from './fleet';
 import { polysToGeometry, setFrame } from './geometry';
-import { BLAST_TIME, FLASH_TIME } from './combat';
-import type { Blast, Bullet, Flash } from './combat';
+import { BLAST_TIME, FLASH_TIME, SMOKE_TIME } from './combat';
+import type { Blast, Bullet, Combat, Flash, Missile, Puff } from './combat';
+import { missilePolys } from './meshes';
 import { fighterModel, trafficBasis, trafficModel } from './traffic';
 import type { Traffic } from './traffic';
 import { CityWorld, STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
 import { Rng } from './rng';
+import type { Vec3 } from './vec';
 import { BUILDING_COLORS } from './world';
 import type { Facade, World } from './world';
 
@@ -109,6 +111,22 @@ export function facadeGeometries(list: readonly Facade[]): [number, THREE.Buffer
 const TRACER_LENGTH = { mine: 16, enemy: 7 };
 const TRACER_COLORS = { mine: { core: 0xfff3c8, glow: 0xff9a2a }, enemy: { core: 0xffd0b0, glow: 0xff3010 } };
 
+const MISSILE_LENGTH = 3.2; // metres, as drawn in flight
+
+/** A soft round puff, white in the middle and clear at the edge: tinted for smoke. */
+function puffTexture(): THREE.Texture {
+  const size = 64, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
 /** A soft white-hot spot fading out to nothing: the muzzle flash and the glow of a blast. */
 function glowTexture(): THREE.Texture {
   const size = 64, canvas = document.createElement('canvas');
@@ -151,6 +169,9 @@ export class LevelMarkers {
   private blasts: THREE.Mesh[] = [];
   private flashes: THREE.Sprite[] = [];
   private glow: THREE.Texture | null = null;
+  private puff: THREE.Texture | null = null;
+  private missiles: THREE.Group[] = [];
+  private smoke: THREE.Sprite[] = [];
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
@@ -170,6 +191,8 @@ export class LevelMarkers {
     this.tracers = [];
     this.blasts = [];
     this.flashes = [];
+    this.missiles = [];
+    this.smoke = [];
     if (!(world instanceof CityWorld)) return;
     const { runway, halfWidth, ceiling } = world.level;
     const wall = [0xff7a3c, 0x37d8ff, 0xff4aa0][world.theme];
@@ -293,10 +316,59 @@ export class LevelMarkers {
     });
   }
 
-  animate(time: number, taken: ReadonlySet<number>, traffic: readonly Traffic[],
-          bullets: readonly Bullet[], blasts: readonly Blast[], flashes: readonly Flash[] = []): void {
+  /** Missiles in flight, each with its motor's flame, and the smoke they leave behind. */
+  private moveMissiles(missiles: readonly Missile[], smoke: readonly Puff[]): void {
+    this.glow ??= glowTexture();
+    this.puff ??= puffTexture();
+    while (this.missiles.length < missiles.length) {
+      const group = new THREE.Group();
+      group.matrixAutoUpdate = false;
+      group.add(new THREE.Mesh(polysToGeometry(missilePolys(MISSILE_LENGTH)), new THREE.MeshLambertMaterial({ vertexColors: true })));
+      const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc070,
+      }));
+      flame.position.set(0, 0, MISSILE_LENGTH * 0.62); // just behind the tail (three.js z is backward)
+      group.add(flame);
+      this.root.add(group);
+      this.missiles.push(group);
+    }
+    this.missiles.forEach((group, i) => {
+      const m = missiles[i];
+      group.visible = m !== undefined;
+      if (!m) return;
+      const speed = Math.hypot(...m.velocity);
+      const f = speed > 0 ? m.velocity.map((v) => v / speed) : [0, 0, 1];
+      // right = up x forward, up = forward x right (x right, y up, z forward)
+      let r = [f[2], 0, -f[0]], rl = Math.hypot(...r);
+      if (rl < 1e-6) [r, rl] = [[1, 0, 0], 1];
+      r = r.map((v) => v / rl);
+      const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+      setFrame(group, m.pos, r as unknown as Vec3, u as unknown as Vec3, f as unknown as Vec3);
+      const flame = group.children[1] as THREE.Sprite;
+      flame.visible = m.age > 0.25; // the motor lights once it has dropped clear
+      flame.scale.setScalar(2.2 + Math.random() * 1.2);
+    });
+    while (this.smoke.length < smoke.length) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puff, transparent: true, depthWrite: false }));
+      this.root.add(sprite);
+      this.smoke.push(sprite);
+    }
+    this.smoke.forEach((sprite, i) => {
+      const p = smoke[i];
+      sprite.visible = p !== undefined;
+      if (!p) return;
+      const t = p.age / SMOKE_TIME;
+      sprite.position.set(p.pos[0], p.pos[1], -p.pos[2]);
+      sprite.scale.setScalar(1.2 + 7 * t); // spreads out as it hangs in the air
+      sprite.material.opacity = 0.75 * (1 - t);
+      sprite.material.color.setScalar(0.95 - 0.25 * t); // white near the missile, greyer as it thins
+    });
+  }
+
+  animate(time: number, taken: ReadonlySet<number>, traffic: readonly Traffic[], combat?: Combat): void {
     this.moveTraffic(traffic);
-    this.moveShots(bullets, blasts, flashes);
+    this.moveShots(combat?.bullets ?? [], combat?.blasts ?? [], combat?.flashes ?? []);
+    this.moveMissiles(combat?.missiles ?? [], combat?.smoke ?? []);
     this.coins.forEach((coin, i) => {
       coin.visible = !taken.has(i);
       coin.rotation.y = time * 3 + i;

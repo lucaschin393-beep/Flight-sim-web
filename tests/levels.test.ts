@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
-import { Combat, ENEMY_HULL, FLASH_TIME, HULL, aimAt } from '../src/combat';
+import { Combat, ENEMY_HULL, FLASH_TIME, HULL, MISSILES, aimAt, lockOn } from '../src/combat';
 import { TRAFFIC_HALF_SPAN, gunPositions, trafficAt } from '../src/traffic';
 import { Game } from '../src/game';
 import type { Controls, Hangar } from '../src/game';
@@ -354,6 +354,91 @@ describe('city run', { timeout: 60_000 }, () => {
     const start = shot.pos.map((p, i) => p - shot.velocity[i] * shot.age);
     expect(Math.min(...guns.map((g) => Math.hypot(...g.map((c, i) => c - start[i]))))).toBeLessThan(1e-6);
     expect(combat.flashes.length).toBe(1);
+  });
+
+  it('hangs missiles under the wings of every City Run airliner, in pairs', () => {
+    for (const { spec } of CITY_FLEET) {
+      expect(spec.pylons.length, spec.name).toBe(MISSILES);
+      for (let i = 0; i < MISSILES; i += 2) {
+        expect(spec.pylons[i][0]).toBeCloseTo(-spec.pylons[i + 1][0]); // fired left and right in turn
+        expect(Math.abs(spec.pylons[i][0])).toBeGreaterThan(spec.wingZone[0]);
+        expect(spec.pylons[i][1]).toBeLessThan(0);
+      }
+    }
+  });
+
+  /** One enemy hanging still at `at` (100 m up), you at 100 m up looking down +z. */
+  const missileScene = (at: readonly [number, number, number], solid = (_p: readonly number[]) => false) => {
+    const enemy = { id: 7, lane: 0, enemy: true, pos: [at[0], at[1] + 100, at[2]] as const, heading: [0, 0, -1] as const };
+    return { enemy, scene: { playerPos: [0, 100, 0] as const, playerForward: [0, 0, 1] as const, playerSpeed: 60,
+      playerRadius: 5, traffic: [enemy], solid, sightFrom: [0, 100, 0] as const, sightTo: [0, 100, 400] as const,
+      playerPylons: [[5, 99, 0], [-5, 99, 0]] as const, firing: false } };
+  };
+
+  it('locks a missile on to the enemy near the crosshair, and it chases it down', () => {
+    // 60 m off the line at 600 m: the guns would miss, but it is inside the lock.
+    const { enemy, scene } = missileScene([60, 0, 600]);
+    expect(lockOn(scene.sightFrom, scene.sightTo, [enemy])).toBe(enemy);
+    expect(lockOn(scene.sightFrom, scene.sightTo, [{ ...enemy, pos: [400, 0, 600] }])).toBeNull(); // far off to the side
+    const combat = new Combat();
+    combat.update(1 / 60, { ...scene, launching: true });
+    expect(combat.missiles).toHaveLength(1);
+    expect(combat.missiles[0].target).toBe(7);
+    for (let i = 0; i < 300 && !combat.downed.has(7); i++) combat.update(1 / 60, scene);
+    expect(combat.downed.has(7)).toBe(true); // one missile is enough
+    expect(combat.missiles).toEqual([]);
+    expect(combat.blasts.length).toBe(1);
+  });
+
+  it('flies a missile straight when nothing is locked, leaving a smoke trail', () => {
+    const { scene } = missileScene([300, 0, 600]);
+    const combat = new Combat();
+    combat.update(1 / 60, { ...scene, launching: true });
+    expect(combat.missiles[0].target).toBeNull();
+    for (let i = 0; i < 90; i++) combat.update(1 / 60, scene);
+    const [m] = combat.missiles;
+    expect(Math.abs(m.velocity[0])).toBeLessThan(1e-9);
+    expect(m.velocity[2]).toBeGreaterThan(200); // the motor has sped it up
+    expect(m.pos[1]).toBeLessThan(99); // it dropped clear of the wing first
+    expect(combat.smoke.length).toBeGreaterThan(20);
+    expect(combat.downed.size).toBe(0);
+  });
+
+  it('carries only a few missiles, fired from each wing in turn', () => {
+    const { scene } = missileScene([300, 0, 600]);
+    const combat = new Combat();
+    const sides: number[] = [];
+    for (let i = 0; i < 600; i++) {
+      const before = combat.missiles.length;
+      combat.update(1 / 60, { ...scene, launching: true });
+      if (combat.missiles.length > before) sides.push(Math.sign(combat.missiles.at(-1)!.pos[0]));
+    }
+    expect(combat.missilesLeft).toBe(0);
+    expect(sides).toEqual([1, -1, 1, -1]);
+  });
+
+  it('blows a missile up when it hits a building', () => {
+    const { scene } = missileScene([300, 0, 600], (p) => p[2] > 100);
+    const combat = new Combat();
+    combat.update(1 / 60, { ...scene, launching: true });
+    for (let i = 0; i < 180 && combat.missiles.length; i++) combat.update(1 / 60, scene);
+    expect(combat.missiles).toEqual([]);
+    expect(combat.blasts.length).toBe(1);
+    expect(combat.blasts[0].pos[2]).toBeGreaterThan(100);
+  });
+
+  it('arms you with missiles only in Worlds 2 and 3, and reloads on a retry', () => {
+    const game = newGame();
+    game.startLevel(0);
+    expect(game.missilesLoaded).toBe(0);
+    play(game, () => ({ ...idle, missile: true }), 1);
+    expect(game.combat.missiles).toEqual([]);
+    game.startLevel(10);
+    expect(game.missilesLoaded).toBe(MISSILES);
+    play(game, () => ({ ...idle, missile: true }), 0.5);
+    expect(game.missilesLoaded).toBe(MISSILES - 1);
+    game.restart();
+    expect(game.missilesLoaded).toBe(MISSILES);
   });
 
   it('shows a crosshair where the guns point, only in Worlds 2 and 3', () => {
