@@ -62,6 +62,21 @@ export function prism(v: Vec3[], color: RGB): Poly[] {
 }
 
 /** Smooth body along z. stations: [z, halfWidth, halfHeight, centreY], nose first. */
+/**
+ * A gun pod slung under a wing at (x, y): a pointed pod from zBack to zFront with a pylon up to the
+ * wing, and a barrel sticking out of its nose to `muzzle`, the z where the bullets come out.
+ */
+export function gunPod(x: number, y: number, zBack: number, zFront: number, muzzle: number, r: number, body: RGB, barrel: RGB): Poly[] {
+  const len = zFront - zBack;
+  return [
+    ...loft([[zBack, 0.0, 0.0, y], [zBack + 0.15 * len, r * 0.8, r * 0.8, y], [zFront - 0.25 * len, r, r, y],
+      [zFront, r * 0.55, r * 0.55, y]], 8, () => body, x),
+    ...loft([[zFront - 0.05, r * 0.3, r * 0.3, y], [muzzle - 0.15, r * 0.3, r * 0.3, y], [muzzle - 0.1, r * 0.42, r * 0.42, y],
+      [muzzle, r * 0.42, r * 0.42, y]], 6, () => barrel, x),
+    ...box(x, y + r * 1.1, zBack + 0.5 * len, r * 0.35, r * 1.2, len * 0.55, body), // pylon
+  ];
+}
+
 export function loft(stations: readonly (readonly [number, number, number, number])[], sides: number,
                      colorFn: ColorFn, dx = 0): Poly[] {
   const rings: Vec3[][] = stations.map(([z, rx, ry, cy]) => {

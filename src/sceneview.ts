@@ -466,7 +466,7 @@ export class SceneView {
     this.waterMaterial.color.setScalar(1 + 0.04 * Math.sin(f.time * 0.9));
 
     this.updateHitboxes(f.hitboxes);
-    this.markers.animate(f.time, f.takenCoins, f.traffic, f.combat.bullets, f.combat.blasts);
+    this.markers.animate(f.time, f.takenCoins, f.traffic, f.combat.bullets, f.combat.blasts, f.combat.flashes);
     this.updatePlane(f.plane, f.drawPlane && !f.wrecked);
     const pieces = [...(f.explosion ? f.explosion.pieces : []), ...f.wingPieces];
     this.updatePieces(pieces);

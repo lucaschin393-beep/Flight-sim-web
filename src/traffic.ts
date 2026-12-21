@@ -4,8 +4,9 @@
  * the level clock, so every attempt at a level is the same.
  */
 import type { Level } from './levels';
-import { airlinerMesh, jetMesh } from './meshes';
+import { airlinerMesh, gunPod, jetMesh } from './meshes';
 import type { Model } from './meshes';
+import { eulerBasis } from './vec';
 import type { Vec3 } from './vec';
 
 export const TRAFFIC_SPEED = 40; // m/s
@@ -37,12 +38,31 @@ export function trafficModel(): Model {
 }
 
 /** The enemy fighter: the jet, repainted black and red. */
+/** The muzzles of a fighter's two wing guns, before scaling. */
+const FIGHTER_GUNS_UNSCALED: readonly Vec3[] = [[2.8, -0.42, 0.45], [-2.8, -0.42, 0.45]];
+
 export function fighterModel(): Model {
   const model = jetMesh();
   const body = model.body.map((p) => ({
     ...p, color: (p.color[0] > 140 ? [200, 30, 30] : [52, 36, 40]) as unknown as Vec3,
   }));
+  for (const [x, y, z] of FIGHTER_GUNS_UNSCALED) body.push(...gunPod(x, y, -3.0, -0.8, z, 0.2, [60, 30, 34], [24, 24, 28]));
   return { body: resize(body, FIGHTER_SCALE), gear: [] };
+}
+
+/** Which way a plane in the traffic faces: [forward, right, up], as it is drawn. */
+export function trafficBasis(t: Traffic): [Vec3, Vec3, Vec3] {
+  const [hx, hy, hz] = t.heading;
+  return eulerBasis(Math.atan2(hx, hz), Math.atan2(hy, Math.hypot(hx, hz)), 0);
+}
+
+/** Where an enemy fighter's wing guns are now, in the world. */
+export function gunPositions(t: Traffic): Vec3[] {
+  const [fwd, right, up] = trafficBasis(t);
+  return FIGHTER_GUNS_UNSCALED.map(([x, y, z]) => {
+    const [a, b, c] = [x * FIGHTER_SCALE, y * FIGHTER_SCALE, z * FIGHTER_SCALE];
+    return [0, 1, 2].map((i) => t.pos[i] + right[i] * a + up[i] * b + fwd[i] * c) as unknown as Vec3;
+  });
 }
 
 /** The line down the middle of the level: [z, x, y] points in order of z. */

@@ -2,11 +2,10 @@
 import * as THREE from 'three';
 import { COIN_RADIUS } from './fleet';
 import { polysToGeometry, setFrame } from './geometry';
-import { BLAST_TIME } from './combat';
-import type { Blast, Bullet } from './combat';
-import { fighterModel, trafficModel } from './traffic';
+import { BLAST_TIME, FLASH_TIME } from './combat';
+import type { Blast, Bullet, Flash } from './combat';
+import { fighterModel, trafficBasis, trafficModel } from './traffic';
 import type { Traffic } from './traffic';
-import { eulerBasis } from './vec';
 import { CityWorld, STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
 import { Rng } from './rng';
 import { BUILDING_COLORS } from './world';
@@ -106,13 +105,52 @@ export function facadeGeometries(list: readonly Facade[]): [number, THREE.Buffer
 }
 
 /** The runway beacons, the see-through walls of the flight zone and the gold coins. */
+/** Longest a tracer streak is drawn, in metres: yours fly much faster than the enemy's. */
+const TRACER_LENGTH = { mine: 16, enemy: 7 };
+const TRACER_COLORS = { mine: { core: 0xfff3c8, glow: 0xff9a2a }, enemy: { core: 0xffd0b0, glow: 0xff3010 } };
+
+/** A soft white-hot spot fading out to nothing: the muzzle flash and the glow of a blast. */
+function glowTexture(): THREE.Texture {
+  const size = 64, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,240,1)');
+  grad.addColorStop(0.25, 'rgba(255,220,140,0.9)');
+  grad.addColorStop(0.6, 'rgba(255,130,40,0.35)');
+  grad.addColorStop(1, 'rgba(255,90,20,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/**
+ * One tracer round: a thin white-hot core inside a wider coloured glow, both stretched back from
+ * the round's tip along the way it flies (the geometry runs from z = 0 back to z = -1).
+ */
+function tracerMesh(): THREE.Group {
+  const streak = (width: number, opacity: number) => {
+    const geo = new THREE.CylinderGeometry(width, width * 0.35, 1, 6, 1, true);
+    geo.rotateX(Math.PI / 2); // along z, the wide end at the tip
+    geo.translate(0, 0, -0.5);
+    return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity, fog: false, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+  };
+  const group = new THREE.Group();
+  group.add(streak(0.13, 1), streak(0.45, 0.45));
+  return group;
+}
+
 export class LevelMarkers {
   private readonly root = new THREE.Group();
   private beams: THREE.Mesh[] = [];
   private coins: THREE.Mesh[] = [];
   private traffic = new Map<number, THREE.Mesh>();
-  private tracers: THREE.Mesh[] = [];
+  private tracers: THREE.Group[] = [];
   private blasts: THREE.Mesh[] = [];
+  private flashes: THREE.Sprite[] = [];
+  private glow: THREE.Texture | null = null;
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
@@ -120,6 +158,7 @@ export class LevelMarkers {
 
   set(world: World): void {
     this.root.traverse((o) => {
+      if (o instanceof THREE.Sprite) o.material.dispose();
       if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
       for (const m of [o.material].flat()) m.dispose();
@@ -130,6 +169,7 @@ export class LevelMarkers {
     this.traffic.clear();
     this.tracers = [];
     this.blasts = [];
+    this.flashes = [];
     if (!(world instanceof CityWorld)) return;
     const { runway, halfWidth, ceiling } = world.level;
     const wall = [0xff7a3c, 0x37d8ff, 0xff4aa0][world.theme];
@@ -186,30 +226,60 @@ export class LevelMarkers {
     for (const t of traffic) {
       let mesh = this.traffic.get(t.id);
       if (!mesh) this.traffic.set(t.id, mesh = this.trafficMesh(t.enemy));
-      const [hx, hy, hz] = t.heading;
-      const [fwd, right, up] = eulerBasis(Math.atan2(hx, hz), Math.atan2(hy, Math.hypot(hx, hz)), 0);
+      const [fwd, right, up] = trafficBasis(t);
       setFrame(mesh, t.pos, right, up, fwd);
       mesh.visible = true;
     }
   }
 
-  private moveShots(bullets: readonly Bullet[], blasts: readonly Blast[]): void {
-    const unlit = (color: number) => new THREE.MeshBasicMaterial({ color, fog: false, transparent: true });
+  private moveShots(bullets: readonly Bullet[], blasts: readonly Blast[], flashes: readonly Flash[]): void {
     while (this.tracers.length < bullets.length) {
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), unlit(0xffffff));
-      this.root.add(mesh);
-      this.tracers.push(mesh);
+      const tracer = tracerMesh();
+      this.root.add(tracer);
+      this.tracers.push(tracer);
     }
-    this.tracers.forEach((mesh, i) => {
+    const ahead = new THREE.Vector3();
+    this.tracers.forEach((tracer, i) => {
       const b = bullets[i];
-      mesh.visible = b !== undefined;
+      tracer.visible = b !== undefined;
       if (!b) return;
-      mesh.position.set(b.pos[0], b.pos[1], -b.pos[2]);
-      mesh.scale.setScalar(b.mine ? 1 : 1.8);
-      (mesh.material as THREE.MeshBasicMaterial).color.set(b.mine ? 0x8ff4ff : 0xff7020);
+      const kind = b.mine ? 'mine' : 'enemy';
+      const speed = Math.hypot(...b.velocity);
+      tracer.position.set(b.pos[0], b.pos[1], -b.pos[2]);
+      tracer.lookAt(ahead.set(b.pos[0] + b.velocity[0], b.pos[1] + b.velocity[1], -(b.pos[2] + b.velocity[2])));
+      // Never longer than the path flown so far, so a streak doesn't reach back behind the gun.
+      const length = Math.max(0.5, Math.min(TRACER_LENGTH[kind], b.age * speed));
+      const girth = b.mine ? 1 : 1.6;
+      tracer.scale.set(girth, girth, length);
+      const [core, glow] = tracer.children as THREE.Mesh[];
+      (core.material as THREE.MeshBasicMaterial).color.set(TRACER_COLORS[kind].core);
+      (glow.material as THREE.MeshBasicMaterial).color.set(TRACER_COLORS[kind].glow);
     });
+
+    this.glow ??= glowTexture();
+    while (this.flashes.length < flashes.length) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.glow, transparent: true, fog: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      this.root.add(sprite);
+      this.flashes.push(sprite);
+    }
+    this.flashes.forEach((sprite, i) => {
+      const f = flashes[i];
+      sprite.visible = f !== undefined;
+      if (!f) return;
+      sprite.position.set(f.pos[0], f.pos[1], -f.pos[2]);
+      const fade = 1 - f.age / FLASH_TIME;
+      // A different size every shot, so a burst flickers.
+      sprite.scale.setScalar((f.mine ? 2.6 : 2.0) * (0.7 + 0.6 * Math.random()));
+      sprite.material.opacity = fade;
+      sprite.material.color.set(f.mine ? 0xffe0a0 : 0xff9060);
+    });
+
     while (this.blasts.length < blasts.length) {
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), unlit(0xffa030));
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({
+        color: 0xffa030, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
       this.root.add(mesh);
       this.blasts.push(mesh);
     }
@@ -224,9 +294,9 @@ export class LevelMarkers {
   }
 
   animate(time: number, taken: ReadonlySet<number>, traffic: readonly Traffic[],
-          bullets: readonly Bullet[], blasts: readonly Blast[]): void {
+          bullets: readonly Bullet[], blasts: readonly Blast[], flashes: readonly Flash[] = []): void {
     this.moveTraffic(traffic);
-    this.moveShots(bullets, blasts);
+    this.moveShots(bullets, blasts, flashes);
     this.coins.forEach((coin, i) => {
       coin.visible = !taken.has(i);
       coin.rotation.y = time * 3 + i;

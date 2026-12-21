@@ -49,6 +49,8 @@ export interface AircraftOptions {
   eye?: readonly [number, number];
   /** [z, y, radius] of a jet nozzle that shows a flame. */
   exhaust?: readonly [number, number, number] | null;
+  /** Muzzles of the guns, plane-local: where bullets come out (City Run's airliners only). */
+  guns?: readonly Vec3[];
   engine?: EngineName;
   /** [min |x|, min z, max z] of a wing in plane-local coordinates. */
   wingZone?: readonly [number, number, number];
@@ -81,6 +83,7 @@ export class Aircraft {
   readonly chaseHeight: number;
   readonly eye: readonly [number, number];
   readonly exhaust: readonly [number, number, number] | null;
+  readonly guns: readonly Vec3[];
   readonly engine: EngineName;
   readonly wingZone: readonly [number, number, number];
   readonly pitchRate: number;
@@ -117,6 +120,7 @@ export class Aircraft {
     this.chaseHeight = o.chaseHeight ?? 6.0;
     this.eye = o.eye ?? [0.9, 2.2];
     this.exhaust = o.exhaust ?? null;
+    this.guns = o.guns ?? [];
     this.engine = o.engine ?? 'prop';
     this.wingZone = o.wingZone ?? [1.6, -1.5, 1.3];
     this.pitchRate = o.pitchRate ?? cfg.PITCH_RATE;

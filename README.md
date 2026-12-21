@@ -93,7 +93,9 @@ Skyline and Grand Tour. World 2, **Neon Nights**, is flown after dark with oncom
 between the gaps. Each world opens when you finish the one before. Press `O` to switch worlds. In Worlds 2 and 3 planes fly toward you through the gaps, keeping to one
 side. Big airliners must be avoided. Black and red fighters shoot at you: hold `F` to shoot back (three
 hits bring one down), or weave to dodge. Five hits and you are shot down. Your bullets fly dead straight, with no homing,
-at whatever is under the green crosshair. Each one unlocks when you land the one before it; `N` cycles through the
+at whatever is under the green crosshair. Every City Run airliner, and every fighter, carries a gun pod under
+each wing; the two guns fire in turn, each round a glowing tracer (yellow-white yours, red the enemy's) with a muzzle
+flash. Each level unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
 City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it

@@ -233,6 +233,12 @@ export class Plane {
     return this.toWorld(this.spec.lostWingPolys[side]);
   }
 
+  /** A plane-local point (x right, y up, z forward) -> world space. */
+  localToWorld([x, y, z]: Vec3): Vec3 {
+    const [fwd, right, up] = this.basis;
+    return [0, 1, 2].map((i) => this.pos[i] + right[i] * x + up[i] * y + fwd[i] * z) as unknown as Vec3;
+  }
+
   /** Plane-local polygons -> world space. */
   toWorld(polys: Poly[]): Poly[] {
     const [fwd, right, up] = this.basis;

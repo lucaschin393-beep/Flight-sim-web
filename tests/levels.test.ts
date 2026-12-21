@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
-import { Combat, ENEMY_HULL, HULL, aimAt } from '../src/combat';
-import { TRAFFIC_HALF_SPAN, trafficAt } from '../src/traffic';
+import { Combat, ENEMY_HULL, FLASH_TIME, HULL, aimAt } from '../src/combat';
+import { TRAFFIC_HALF_SPAN, gunPositions, trafficAt } from '../src/traffic';
 import { Game } from '../src/game';
 import type { Controls, Hangar } from '../src/game';
 import { CityWorld, LEVELS, LEVELS_PER_WORLD, levelCoins, worldOf } from '../src/levels';
@@ -288,8 +288,11 @@ describe('city run', { timeout: 60_000 }, () => {
     game.plane.pos = [enemy.pos[0] + 20, enemy.pos[1], enemy.pos[2] - 300];
     game.update(1 / 60, { ...idle, fire: true });
     const [bullet] = game.combat.bullets.filter((b) => b.mine);
-    const forward = game.plane.basis[0], speed = Math.hypot(...bullet.velocity);
-    bullet.velocity.forEach((v, i) => expect(v / speed).toBeCloseTo(forward[i], 6));
+    // Straight from the wing gun through the crosshair's point, not toward the enemy.
+    const aim = game.aimPoint!, speed = Math.hypot(...bullet.velocity);
+    const along = bullet.velocity.reduce((sum, v, i) => sum + (v / speed) * (aim[i] - bullet.pos[i]), 0);
+    const miss = Math.hypot(...bullet.pos.map((p, i) => p + (bullet.velocity[i] / speed) * along - aim[i]));
+    expect(miss).toBeLessThan(0.1);
     play(game, () => ({ ...idle, fire: true }), 1.5);
     expect(game.combat.downed.has(enemy.id)).toBe(false);
   });
@@ -309,6 +312,48 @@ describe('city run', { timeout: 60_000 }, () => {
       traffic: [enemy], solid: () => false, sightFrom: eye, sightTo: sight };
     for (let i = 0; i < 40; i++) combat.update(1 / 60, { ...scene, firing: true });
     expect(combat.downed.has(1)).toBe(true);
+  });
+
+  it('hangs a gun under each wing of every City Run airliner', () => {
+    for (const { spec } of CITY_FLEET) {
+      expect(spec.guns.length, spec.name).toBe(2);
+      const [left, right] = [...spec.guns].sort((a, b) => a[0] - b[0]);
+      expect(left[0]).toBeCloseTo(-right[0]);
+      expect(right[0]).toBeGreaterThan(spec.wingZone[0]); // out on the wing, clear of the body
+      for (const g of spec.guns) expect(g[1]).toBeLessThan(0); // under it
+    }
+    expect(AIRCRAFT.every((a) => a.guns.length === 0)).toBe(true); // free flight is unarmed
+  });
+
+  it('fires from the wing guns in turn, each with a muzzle flash', () => {
+    const { game } = faceEnemy(300);
+    const guns = game.plane.spec.guns.map((g) => game.plane.localToWorld(g));
+    game.update(1 / 60, { ...idle, fire: true });
+    const first = game.combat.bullets.find((b) => b.mine)!;
+    const back = (b: typeof first) => b.pos.map((p, i) => p - b.velocity[i] * b.age);
+    expect(Math.hypot(...back(first).map((p, i) => p - guns[0][i]))).toBeLessThan(2);
+    expect(game.combat.flashes.filter((f) => f.mine).length).toBe(1);
+    play(game, () => ({ ...idle, fire: true }), 0.17);
+    const mine = game.combat.bullets.filter((b) => b.mine);
+    expect(mine.length).toBe(2);
+    const sides = mine.map((b) => Math.sign(back(b)[0] - game.plane.pos[0]));
+    expect(new Set(sides).size).toBe(2); // one from each wing
+    play(game, () => idle, FLASH_TIME * 2);
+    expect(game.combat.flashes.filter((f) => f.mine)).toEqual([]);
+  });
+
+  it('has enemy fighters shoot from their wing guns', () => {
+    const combat = new Combat();
+    const enemy = { id: 1, lane: 0, enemy: true, pos: [0, 100, 200] as const, heading: [0, 0, -1] as const };
+    const guns = gunPositions(enemy);
+    expect(guns.map((g) => Math.sign(g[0])).sort()).toEqual([-1, 1]);
+    const scene = { playerPos: [0, 100, 0] as const, playerForward: [0, 0, 1] as const, playerSpeed: 60, playerRadius: 5,
+      traffic: [enemy], solid: () => false, firing: false };
+    combat.update(1 / 60, scene);
+    const [shot] = combat.bullets;
+    const start = shot.pos.map((p, i) => p - shot.velocity[i] * shot.age);
+    expect(Math.min(...guns.map((g) => Math.hypot(...g.map((c, i) => c - start[i]))))).toBeLessThan(1e-6);
+    expect(combat.flashes.length).toBe(1);
   });
 
   it('shows a crosshair where the guns point, only in Worlds 2 and 3', () => {

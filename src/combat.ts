@@ -1,4 +1,5 @@
 /** Dogfighting in Worlds 2 and 3: your guns, the enemy fighters' guns and who has been hit. No DOM or WebGL. */
+import { gunPositions, TRAFFIC_SPEED } from './traffic';
 import type { Traffic } from './traffic';
 import { add, dist, dot, length, normalize, scale, sub } from './vec';
 import type { Vec3 } from './vec';
@@ -17,6 +18,7 @@ export const AIM_DISTANCE = 400;
 const LIFE = 1.2; // s one of your bullets flies
 const ENEMY_LIFE = 4; // s an enemy bullet flies (they are slower)
 export const BLAST_TIME = 0.7;
+export const FLASH_TIME = 0.06; // s a muzzle flash lasts
 
 export interface Bullet {
   pos: Vec3;
@@ -30,12 +32,22 @@ export interface Blast {
   age: number;
 }
 
+/** The flash at a gun's muzzle as it fires; it moves on with the plane that fired. */
+export interface Flash {
+  pos: Vec3;
+  velocity: Vec3;
+  mine: boolean;
+  age: number;
+}
+
 /** What the shooting needs to know about this frame. */
 export interface Scene {
   playerPos: Vec3;
   playerForward: Vec3;
   playerSpeed: number;
   playerRadius: number;
+  /** Where your guns' muzzles are now; with none, bullets leave from the nose. */
+  playerGuns?: readonly Vec3[];
   firing: boolean;
   /** The eye looking through the crosshair, and the point the crosshair marks (see aimAt). */
   sightFrom?: Vec3;
@@ -78,12 +90,16 @@ function segmentDistance(p: Vec3, a: Vec3, b: Vec3): number {
 export class Combat {
   bullets: Bullet[] = [];
   blasts: Blast[] = [];
+  flashes: Flash[] = [];
   hull = HULL;
   /** Ids of the enemy fighters shot down. */
   readonly downed = new Set<number>();
   private readonly damage = new Map<number, number>();
   private readonly reload = new Map<number, number>();
   private cooldown = 0;
+  /** Which gun fires next: they take turns. */
+  private nextGun = 0;
+  private readonly enemyGun = new Map<number, number>();
 
   /** `enemyInterval`: seconds between an enemy's shots. */
   constructor(private readonly enemyInterval = 0.9) {}
@@ -96,7 +112,8 @@ export class Combat {
     this.cooldown -= dt;
     if (scene.firing && this.cooldown <= 0) {
       this.cooldown = GUN_INTERVAL;
-      const pos = add(playerPos, scale(playerForward, scene.playerRadius));
+      const guns = scene.playerGuns ?? [];
+      const pos = guns.length ? guns[this.nextGun++ % guns.length] : add(playerPos, scale(playerForward, scene.playerRadius));
       const speed = GUN_SPEED + scene.playerSpeed;
       // Straight at what the crosshair is over (no homing: a bullet never changes course).
       const target = scene.sightFrom && scene.sightTo ? aimAt(scene.sightFrom, scene.sightTo, enemies) : null;
@@ -104,6 +121,7 @@ export class Combat {
       // Never fire backwards or far off the nose, whatever the camera is doing.
       const aim = dot(toward, playerForward) > 0.9 ? toward : playerForward;
       this.bullets.push({ pos, velocity: scale(aim, speed), mine: true, age: 0 });
+      this.flashes.push({ pos, velocity: scale(playerForward, scene.playerSpeed), mine: true, age: 0 });
       events.fired = true;
     }
 
@@ -116,9 +134,13 @@ export class Combat {
       }
       this.reload.set(e.id, this.enemyInterval);
       // Aimed at where you are now, so changing course dodges it.
-      const to = sub(playerPos, e.pos);
+      const shot = this.enemyGun.get(e.id) ?? 0;
+      this.enemyGun.set(e.id, shot + 1);
+      const guns = gunPositions(e), muzzle = guns[shot % guns.length];
+      const to = sub(playerPos, muzzle);
       if (length(to) === 0) continue;
-      this.bullets.push({ pos: e.pos, velocity: scale(normalize(to), ENEMY_BULLET_SPEED), mine: false, age: 0 });
+      this.bullets.push({ pos: muzzle, velocity: scale(normalize(to), ENEMY_BULLET_SPEED), mine: false, age: 0 });
+      this.flashes.push({ pos: muzzle, velocity: scale(e.heading, TRAFFIC_SPEED), mine: false, age: 0 });
     }
 
     const playerStep = scale(playerForward, scene.playerSpeed * dt);
@@ -150,6 +172,11 @@ export class Combat {
       return b.age < (b.mine ? LIFE : ENEMY_LIFE) && b.pos[1] > 0 && !scene.solid(b.pos);
     });
 
+    for (const f of this.flashes) {
+      f.age += dt;
+      f.pos = add(f.pos, scale(f.velocity, dt));
+    }
+    this.flashes = this.flashes.filter((f) => f.age < FLASH_TIME);
     for (const blast of this.blasts) blast.age += dt;
     this.blasts = this.blasts.filter((b) => b.age < BLAST_TIME);
     return events;

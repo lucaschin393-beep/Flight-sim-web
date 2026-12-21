@@ -301,6 +301,7 @@ export class Game {
     const events = combat.update(dt, {
       playerPos: plane.pos, playerForward: plane.basis[0], playerSpeed: plane.speed,
       playerRadius: plane.spec.boundingRadius, firing, traffic: this.traffic,
+      playerGuns: plane.spec.guns.map((g) => plane.localToWorld(g)),
       sightFrom: this.camera.pos, sightTo: this.aimPoint ?? undefined,
       solid: (p) => world.solidAt(p),
     });
