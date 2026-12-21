@@ -2,7 +2,7 @@
 import { BATTERY_ID } from './flak';
 import { Rng } from './rng';
 import { gunPositions, TRAFFIC_SPEED } from './traffic';
-import type { Traffic } from './traffic';
+import type { Traffic, TrafficKind } from './traffic';
 import { add, dist, dot, length, normalize, scale, sub } from './vec';
 import type { Vec3 } from './vec';
 
@@ -11,8 +11,35 @@ export const ENEMY_HULL = 3;
 const GUN_INTERVAL = 0.15; // s between your shots
 const GUN_SPEED = 700; // m/s, on top of the plane's own speed: fast, so there is little need to lead
 const ENEMY_BULLET_SPEED = 130;
-const ENEMY_RANGE = [70, 500] as const; // metres ahead of you within which they open fire
-export const ENEMY_HIT_RADIUS = 7; // how close your bullet must pass an enemy
+export const ENEMY_HIT_RADIUS = 7; // how close your bullet must pass an enemy fighter
+
+/**
+ * How each kind of enemy fights. hull: bullet hits it takes. radius: how close a bullet must pass.
+ * interval: seconds between shots (null: the level's fighter rate). range: metres ahead of you it
+ * fires within. spread: how far off (radians) each round may stray. burst: every gun fires at once.
+ */
+interface EnemyKind {
+  hull: number;
+  radius: number;
+  interval: number | null;
+  range: readonly [number, number];
+  bulletSpeed: number;
+  spread: number;
+  burst: boolean;
+  missiles?: boolean; // fires homing missiles instead of bullets
+}
+export const ENEMY_KINDS: Record<Exclude<TrafficKind, 'airliner'>, EnemyKind> = {
+  fighter: { hull: ENEMY_HULL, radius: ENEMY_HIT_RADIUS, interval: null, range: [70, 500], bulletSpeed: 130, spread: 0, burst: false },
+  gunship: { hull: 8, radius: 12, interval: 1.5, range: [80, 550], bulletSpeed: 140, spread: 0.035, burst: true },
+  interceptor: { hull: 3, radius: 7, interval: 6, range: [220, 800], bulletSpeed: 0, spread: 0, burst: false, missiles: true },
+  drone: { hull: 1, radius: 4, interval: 1.3, range: [60, 300], bulletSpeed: 150, spread: 0.07, burst: false },
+};
+
+const ENEMY_MISSILE_TOP_SPEED = 150; // m/s: slower than yours, and...
+const ENEMY_MISSILE_TURN = 0.6; // rad/s: ...it turns slowly, so a late hard turn makes it overshoot
+const ENEMY_MISSILE_LIFE = 6;
+export const MISSILE_WARNING_RANGE = 900; // metres an incoming missile is warned of
+const SHOOT_DOWN_RADIUS = 4; // how close your bullet must pass an enemy missile
 /** How close an enemy bullet must pass the centre of your plane to hit it. */
 export const playerHitRadius = (boundingRadius: number): number => boundingRadius / 2 + 1;
 /** How far ahead of the nose the crosshair is drawn: your bullets pass through that point. */
@@ -48,6 +75,8 @@ export interface Bullet {
   velocity: Vec3;
   mine: boolean;
   age: number;
+  /** What fired it, if an enemy. */
+  from?: TrafficKind;
 }
 
 export interface Blast {
@@ -79,10 +108,23 @@ export interface Shell {
   age: number;
 }
 
-/** Something that can be shot at: an enemy fighter or an anti-aircraft gun. */
+/** Something that can be shot at: an enemy plane or an anti-aircraft gun. */
 export interface Target {
   id: number;
   pos: Vec3;
+  kind?: TrafficKind;
+}
+
+/** How close a bullet must pass a target to hit it. */
+export function hitRadius(t: Target): number {
+  if (t.id >= BATTERY_ID) return BATTERY_HIT_RADIUS;
+  return t.kind && t.kind !== 'airliner' ? ENEMY_KINDS[t.kind].radius : ENEMY_HIT_RADIUS;
+}
+
+/** How many bullet hits a target takes. */
+export function hullOf(t: Target): number {
+  if (t.id >= BATTERY_ID) return BATTERY_HULL;
+  return t.kind && t.kind !== 'airliner' ? ENEMY_KINDS[t.kind].hull : ENEMY_HULL;
 }
 
 /** One puff of a missile's smoke trail. */
@@ -125,6 +167,7 @@ export interface Events {
   hit: boolean; // you were hit
   killed: boolean;
   launched?: boolean; // a missile left the rail
+  enemyLaunched?: boolean; // an interceptor fired one at you
   flak?: boolean; // a flak shell burst
 }
 
@@ -140,7 +183,7 @@ export function aimAt(eye: Vec3, sight: Vec3, enemies: readonly Target[]): Vec3 
   for (const e of enemies) {
     const along = dot(sub(e.pos, eye), ray);
     if (along <= 0 || along >= bestAlong) continue;
-    if (dist(e.pos, add(eye, scale(ray, along))) < ENEMY_HIT_RADIUS) [best, bestAlong] = [e.pos, along];
+    if (dist(e.pos, add(eye, scale(ray, along))) < hitRadius(e)) [best, bestAlong] = [e.pos, along];
   }
   return best;
 }
@@ -181,6 +224,8 @@ export class Combat {
   blasts: Blast[] = [];
   flashes: Flash[] = [];
   missiles: Missile[] = [];
+  /** Homing missiles the interceptors have fired at you. */
+  enemyMissiles: Missile[] = [];
   smoke: Puff[] = [];
   missilesLeft = MISSILES;
   shells: Shell[] = [];
@@ -188,6 +233,8 @@ export class Combat {
   /** The anti-aircraft guns, including any knocked out (see downed). */
   readonly batteries: Battery[];
   hull = HULL;
+  /** How many times you have been hit, by what: 'flak', 'missile' or the kind of plane. */
+  readonly hitsBy: Record<string, number> = {};
   /** Ids of the enemy fighters and anti-aircraft guns knocked out. */
   readonly downed = new Set<number>();
   private readonly damage = new Map<number, number>();
@@ -218,14 +265,13 @@ export class Combat {
   private damageTarget(target: Target, amount: number, events: Events): void {
     const damage = (this.damage.get(target.id) ?? 0) + amount;
     this.damage.set(target.id, damage);
-    if (damage >= (target.id >= BATTERY_ID ? BATTERY_HULL : ENEMY_HULL)) {
+    if (damage >= hullOf(target)) {
       this.downed.add(target.id);
       this.blasts.push({ pos: target.pos, age: 0 });
       events.killed = true;
     }
   }
 
-  private hitRadius = (t: Target): number => (t.id >= BATTERY_ID ? BATTERY_HIT_RADIUS : ENEMY_HIT_RADIUS);
 
   update(dt: number, scene: Scene): Events {
     const events: Events = { fired: false, hit: false, killed: false };
@@ -263,22 +309,35 @@ export class Combat {
     this.fireFlak(dt, scene, events);
 
     for (const e of enemies) {
+      const kind = ENEMY_KINDS[e.kind === 'airliner' ? 'fighter' : e.kind];
       const ahead = e.pos[2] - playerPos[2];
       const wait = (this.reload.get(e.id) ?? 0) - dt;
-      if (wait > 0 || ahead < ENEMY_RANGE[0] || ahead > ENEMY_RANGE[1]) {
+      if (wait > 0 || ahead < kind.range[0] || ahead > kind.range[1]) {
         this.reload.set(e.id, wait);
         continue;
       }
-      this.reload.set(e.id, this.enemyInterval);
-      // Aimed at where you are now, so changing course dodges it.
+      this.reload.set(e.id, kind.interval ?? this.enemyInterval);
       const shot = this.enemyGun.get(e.id) ?? 0;
       this.enemyGun.set(e.id, shot + 1);
-      const guns = gunPositions(e), muzzle = guns[shot % guns.length];
-      const to = sub(playerPos, muzzle);
-      if (length(to) === 0) continue;
-      this.bullets.push({ pos: muzzle, velocity: scale(normalize(to), ENEMY_BULLET_SPEED), mine: false, age: 0 });
-      this.flashes.push({ pos: muzzle, velocity: scale(e.heading, TRAFFIC_SPEED), mine: false, age: 0 });
+      const guns = gunPositions(e);
+      const firing = kind.burst ? guns : [guns[shot % guns.length]];
+      const moving = scale(e.heading, TRAFFIC_SPEED);
+      for (const muzzle of firing) {
+        const to = sub(playerPos, muzzle);
+        if (length(to) === 0) continue;
+        if (kind.missiles) {
+          this.enemyMissiles.push({ pos: muzzle, velocity: moving, target: null, age: 0 });
+          events.enemyLaunched = true;
+          continue;
+        }
+        // Aimed at where you are now (give or take the spread), so changing course dodges it.
+        const r = () => this.rng.uniform(-1, 1) * kind.spread;
+        const dir = normalize(add(normalize(to), [r(), r(), r()]));
+        this.bullets.push({ pos: muzzle, velocity: scale(dir, kind.bulletSpeed || ENEMY_BULLET_SPEED), mine: false, age: 0, from: e.kind });
+        this.flashes.push({ pos: muzzle, velocity: moving, mine: false, age: 0 });
+      }
     }
+    this.flyEnemyMissiles(dt, scene, events);
 
     const playerStep = scale(playerForward, scene.playerSpeed * dt);
     this.bullets = this.bullets.filter((b) => {
@@ -286,16 +345,23 @@ export class Combat {
       b.pos = add(b.pos, scale(b.velocity, dt));
       b.age += dt;
       if (b.mine) {
-        const target = targets.find((t) => !this.downed.has(t.id) && segmentDistance(t.pos, prev, b.pos) < this.hitRadius(t));
+        const target = targets.find((t) => !this.downed.has(t.id) && segmentDistance(t.pos, prev, b.pos) < hitRadius(t));
         if (target) {
           this.damageTarget(target, 1, events);
+          return false;
+        }
+        // Your bullets can shoot an incoming missile down.
+        const missile = this.enemyMissiles.find((m) => segmentDistance(m.pos, prev, b.pos) < SHOOT_DOWN_RADIUS);
+        if (missile) {
+          this.enemyMissiles = this.enemyMissiles.filter((m) => m !== missile);
+          this.blasts.push({ pos: missile.pos, age: 0 });
           return false;
         }
       } else {
         // Measure in your frame of reference, as you are moving too.
         const from = add(prev, playerStep);
         if (segmentDistance(playerPos, from, b.pos) < playerHitRadius(scene.playerRadius)) {
-          this.hull = Math.max(0, this.hull - 1);
+          this.takeHit(b.from ?? 'fighter');
           events.hit = true;
           return false;
         }
@@ -344,11 +410,57 @@ export class Combat {
       this.bursts.push({ pos: s.pos, age: 0 });
       events.flak = true;
       if (dist(s.pos, playerPos) < FLAK_RADIUS) {
-        this.hull = Math.max(0, this.hull - 1);
+        this.takeHit('flak');
         events.hit = true;
       }
       return false;
     });
+  }
+
+  /**
+   * The interceptors' missiles: they drop clear, then chase you, but turn slowly. A hit costs one
+   * hull point. They blow up on the ground, on a tower, or when their motor burns out.
+   */
+  private flyEnemyMissiles(dt: number, scene: Scene, events: Events): void {
+    const { playerPos } = scene;
+    const playerStep = scale(scene.playerForward, scene.playerSpeed * dt);
+    this.enemyMissiles = this.enemyMissiles.filter((m) => {
+      const prev = m.pos;
+      m.age += dt;
+      let speed = length(m.velocity);
+      let dir = speed > 0 ? normalize(m.velocity) : [0, 0, -1] as Vec3;
+      if (m.age < MISSILE_DROP) {
+        m.velocity = add(m.velocity, [0, -9.8 * dt, 0]);
+      } else {
+        speed = Math.min(ENEMY_MISSILE_TOP_SPEED, speed + MISSILE_ACCEL * dt);
+        dir = turnToward(dir, normalize(sub(playerPos, m.pos)), ENEMY_MISSILE_TURN * dt);
+        m.velocity = scale(dir, speed);
+        if (this.smokeClock === 0) this.smoke.push({ pos: m.pos, age: 0 });
+      }
+      m.pos = add(m.pos, scale(m.velocity, dt));
+      if (segmentDistance(playerPos, add(prev, playerStep), m.pos) < playerHitRadius(scene.playerRadius)) {
+        this.takeHit('missile');
+        this.blasts.push({ pos: m.pos, age: 0 });
+        events.hit = true;
+        return false;
+      }
+      if (m.age > ENEMY_MISSILE_LIFE || m.pos[1] <= 0 || scene.solid(m.pos)) {
+        this.blasts.push({ pos: m.pos, age: 0 });
+        return false;
+      }
+      return true;
+    });
+  }
+
+  private takeHit(from: string): void {
+    this.hull = Math.max(0, this.hull - 1);
+    this.hitsBy[from] = (this.hitsBy[from] ?? 0) + 1;
+  }
+
+  /** The nearest missile coming for you, in metres, or null. */
+  incomingMissile(playerPos: Vec3): number | null {
+    const d = this.enemyMissiles.map((m) => dist(m.pos, playerPos)).filter((x) => x < MISSILE_WARNING_RANGE);
+    return d.length ? Math.min(...d) : null;
   }
 
   /** Steer, move and blow up the missiles, and age their smoke. */

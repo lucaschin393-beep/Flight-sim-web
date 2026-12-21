@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
-import { Combat, ENEMY_HULL, FLASH_TIME, HULL, MISSILES, aimAt, lockOn } from '../src/combat';
+import { Combat, ENEMY_HULL, ENEMY_KINDS, FLASH_TIME, HULL, MISSILES, MISSILE_WARNING_RANGE, aimAt, lockOn } from '../src/combat';
 import { batterySites } from '../src/flak';
 import { TRAFFIC_HALF_SPAN, gunPositions, trafficAt } from '../src/traffic';
+import type { TrafficKind } from '../src/traffic';
 import { Game } from '../src/game';
 import type { Controls, Hangar } from '../src/game';
 import { CityWorld, LEVELS, LEVELS_PER_WORLD, levelCoins, worldOf } from '../src/levels';
@@ -277,8 +278,9 @@ describe('city run', { timeout: 60_000 }, () => {
       game.startLevel(level);
       return game.traffic;
     };
-    expect(count(20).length).toBe(4);
-    expect(count(29).length).toBe(8);
+    const slots = (t: readonly { slot: number }[]) => new Set(t.map((p) => p.slot)).size;
+    expect(slots(count(20))).toBe(4);
+    expect(slots(count(29))).toBe(8);
     const world2 = count(19), world3 = count(29);
     expect(world3.filter((t) => t.enemy).length / world3.length).toBeGreaterThan(world2.filter((t) => t.enemy).length / world2.length);
     expect(count(20).some((t) => !t.enemy)).toBe(true);
@@ -305,7 +307,7 @@ describe('city run', { timeout: 60_000 }, () => {
     // 60 m out, a plane right under the crosshair is 8.6 m above the nose line: too far to hit by
     // firing straight off the nose, but it is what you are looking at, so the guns aim for it.
     const y = 10 - (10 * 90) / 430;
-    const enemy = { id: 1, lane: 0, enemy: true, pos: [0, y, 60] as const, heading: [0, 0, -1] as const };
+    const enemy = { id: 1, slot: 1, kind: 'fighter' as const, lane: 0, enemy: true, pos: [0, y, 60] as const, heading: [0, 0, -1] as const };
     expect(aimAt(eye, sight, [enemy])).toEqual(enemy.pos);
     const aside = { ...enemy, pos: [12, y, 60] as const }; // not under the crosshair
     expect(aimAt(eye, sight, [aside])).toEqual(sight);
@@ -346,7 +348,7 @@ describe('city run', { timeout: 60_000 }, () => {
 
   it('has enemy fighters shoot from their wing guns', () => {
     const combat = new Combat();
-    const enemy = { id: 1, lane: 0, enemy: true, pos: [0, 100, 200] as const, heading: [0, 0, -1] as const };
+    const enemy = { id: 1, slot: 1, kind: 'fighter' as const, lane: 0, enemy: true, pos: [0, 100, 200] as const, heading: [0, 0, -1] as const };
     const guns = gunPositions(enemy);
     expect(guns.map((g) => Math.sign(g[0])).sort()).toEqual([-1, 1]);
     const scene = { playerPos: [0, 100, 0] as const, playerForward: [0, 0, 1] as const, playerSpeed: 60, playerRadius: 5,
@@ -371,7 +373,7 @@ describe('city run', { timeout: 60_000 }, () => {
 
   /** One enemy hanging still at `at` (100 m up), you at 100 m up looking down +z. */
   const missileScene = (at: readonly [number, number, number], solid = (_p: readonly number[]) => false) => {
-    const enemy = { id: 7, lane: 0, enemy: true, pos: [at[0], at[1] + 100, at[2]] as const, heading: [0, 0, -1] as const };
+    const enemy = { id: 7, slot: 7, kind: 'fighter' as const, lane: 0, enemy: true, pos: [at[0], at[1] + 100, at[2]] as const, heading: [0, 0, -1] as const };
     return { enemy, scene: { playerPos: [0, 100, 0] as const, playerForward: [0, 0, 1] as const, playerSpeed: 60,
       playerRadius: 5, traffic: [enemy], solid, sightFrom: [0, 100, 0] as const, sightTo: [0, 100, 400] as const,
       playerPylons: [[5, 99, 0], [-5, 99, 0]] as const, firing: false } };
@@ -413,7 +415,7 @@ describe('city run', { timeout: 60_000 }, () => {
     };
     expect(guns(0)).toEqual([]);
     expect(guns(10)).toHaveLength(2);
-    expect(guns(29)).toHaveLength(4);
+    expect(guns(29)).toHaveLength(3);
     for (let i = 10; i < LEVELS.length; i++) {
       const level = LEVELS[i], world = new CityWorld(level);
       for (const site of batterySites(level, 4)) {
@@ -506,6 +508,92 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(game.missilesLoaded).toBe(MISSILES - 1);
     game.restart();
     expect(game.missilesLoaded).toBe(MISSILES);
+  });
+
+  it('sends every kind of enemy at you in World 3, and only fighters in World 2', () => {
+    const kinds = (level: number, world: number) => new Set(trafficAt(LEVELS[level], 8, 0, world).map((t) => t.kind));
+    expect([...kinds(19, 1)].sort()).toEqual(['airliner', 'fighter']);
+    expect([...kinds(29, 2)].sort()).toEqual(['airliner', 'drone', 'fighter', 'gunship', 'interceptor']);
+    // A drone slot is a swarm of three, each its own target.
+    const swarm = trafficAt(LEVELS[29], 8, 0, 2).filter((t) => t.kind === 'drone');
+    expect(swarm).toHaveLength(3);
+    expect(new Set(swarm.map((t) => t.id)).size).toBe(3);
+    expect(new Set(swarm.map((t) => t.slot)).size).toBe(1);
+  });
+
+  /** One enemy of `kind` hanging still 300 m ahead of you, 100 m up. */
+  const kindScene = (kind: TrafficKind, z = 300) => {
+    const enemy = { id: 3, slot: 3, kind, lane: 0, enemy: true, pos: [0, 100, z] as const, heading: [0, 0, -1] as const };
+    return { enemy, scene: { playerPos: [0, 100, 0] as const, playerForward: [0, 0, 1] as const, playerSpeed: 60,
+      playerRadius: 5, traffic: [enemy], solid: () => false, sightFrom: [0, 100, -30] as const, sightTo: [0, 100, 400] as const,
+      firing: false } };
+  };
+
+  it('makes a gunship take many hits, a drone one, and a missile any of them', () => {
+    expect(ENEMY_KINDS.gunship.hull).toBeGreaterThan(2 * ENEMY_HULL);
+    expect(ENEMY_KINDS.drone.hull).toBe(1);
+    for (const kind of ['gunship', 'drone', 'interceptor'] as const) {
+      const { enemy, scene } = kindScene(kind);
+      const shots = new Combat();
+      let fired = 0;
+      for (let i = 0; i < 600 && !shots.downed.has(enemy.id); i++) {
+        if (shots.update(1 / 60, { ...scene, firing: true }).fired) fired++;
+      }
+      expect(shots.downed.has(enemy.id), kind).toBe(true);
+      expect(fired, kind).toBeGreaterThanOrEqual(ENEMY_KINDS[kind].hull);
+      const missile = new Combat();
+      missile.update(1 / 60, { ...scene, launching: true });
+      for (let i = 0; i < 300 && !missile.downed.has(enemy.id); i++) missile.update(1 / 60, scene);
+      expect(missile.downed.has(enemy.id), kind).toBe(true);
+    }
+  });
+
+  it('has a gunship fire every gun at once', () => {
+    const { scene } = kindScene('gunship');
+    const combat = new Combat();
+    combat.update(1 / 60, scene);
+    expect(combat.bullets.filter((b) => !b.mine)).toHaveLength(3);
+  });
+
+  it('has an interceptor fire a homing missile that chases you, and warns you of it', () => {
+    const { scene } = kindScene('interceptor', 500);
+    const combat = new Combat();
+    const events = combat.update(1 / 60, scene);
+    expect(events.enemyLaunched).toBe(true);
+    expect(combat.enemyMissiles).toHaveLength(1);
+    expect(combat.incomingMissile([0, 100, 0])).toBeLessThan(MISSILE_WARNING_RANGE);
+    // You sit 40 m off to the side: it has to turn to get you, and does.
+    const aside = { ...scene, playerPos: [40, 100, 0] as const, traffic: [] };
+    for (let i = 0; i < 400 && combat.hull === HULL; i++) combat.update(1 / 60, aside);
+    expect(combat.hull).toBe(HULL - 1);
+    expect(combat.hitsBy.missile).toBe(1);
+  });
+
+  it('lets a hard turn shake off a homing missile, or your guns shoot it down', () => {
+    const { scene } = kindScene('interceptor', 500);
+    // Fly at it; once it is close, break hard to the side. It turns too slowly to follow.
+    const fly = (breakAt: number) => {
+      const combat = new Combat();
+      combat.update(1 / 60, scene);
+      let pos: [number, number, number] = [0, 100, 0], fwd: [number, number, number] = [0, 0, 1];
+      for (let i = 0; i < 480; i++) {
+        const near = combat.incomingMissile(pos);
+        if (near !== null && near < breakAt) fwd = [1, 0, 0];
+        pos = [pos[0] + fwd[0] * 70 / 60, 100, pos[2] + fwd[2] * 70 / 60];
+        combat.update(1 / 60, { ...scene, traffic: [], playerPos: pos, playerForward: fwd, playerSpeed: 70 });
+      }
+      return combat.hull;
+    };
+    expect(fly(0)).toBe(HULL - 1); // flying straight on, it gets you
+    expect(fly(100)).toBe(HULL); // a late break shakes it off
+    const guns = new Combat();
+    guns.update(1 / 60, scene);
+    const m = guns.enemyMissiles[0];
+    for (let i = 0; i < 200 && guns.enemyMissiles.length; i++) {
+      guns.update(1 / 60, { ...scene, traffic: [], firing: true, sightFrom: [0, 100, -30], sightTo: m.pos });
+    }
+    expect(guns.enemyMissiles).toEqual([]);
+    expect(guns.hull).toBe(HULL);
   });
 
   it('shows a crosshair where the guns point, only in Worlds 2 and 3', () => {

@@ -45,6 +45,7 @@ export interface LevelState {
   coins: number;
   warning: number | null; // metres to oncoming traffic on your line
   guns: { hull: number; max: number; missiles: number } | null; // Worlds 2 and 3
+  incoming?: number | null; // metres to the nearest enemy missile coming for you
   taken: number; // gold coins picked up on this flight
   total: number;
   world: number;
@@ -276,6 +277,9 @@ export class Hud {
     }
     if (!flying) return;
     if (l.tip) this.tipBox('TUTORIAL', l.tip);
+    if (l.incoming != null) {
+      this.text(`MISSILE INCOMING  ${int(l.incoming)} m - turn hard!`, mid, 96, 'big', BAD, 'midtop');
+    }
     if (l.warning !== null) this.text(`TRAFFIC AHEAD  ${int(l.warning)} m - move over!`, mid, 140, 'big', WARN, 'midtop');
     if (l.edge < 60) this.text('EDGE OF FLIGHT ZONE - turn back!', mid, 190, 'font', BAD, 'midtop');
     if (l.headroom < 35) this.text('TOO HIGH - nose down!', mid, 214, 'font', BAD, 'midtop');

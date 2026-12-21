@@ -6,8 +6,8 @@ import { BLAST_TIME, BURST_TIME, FLASH_TIME, SMOKE_TIME } from './combat';
 import type { Battery, Blast, Bullet, Combat, Flash, Missile, Puff } from './combat';
 import { batteryPolys, missilePolys } from './meshes';
 import { eulerBasis } from './vec';
-import { fighterModel, trafficBasis, trafficModel } from './traffic';
-import type { Traffic } from './traffic';
+import { modelFor, trafficBasis } from './traffic';
+import type { Traffic, TrafficKind } from './traffic';
 import { CityWorld, STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
 import { Rng } from './rng';
 import type { Vec3 } from './vec';
@@ -234,13 +234,16 @@ export class LevelMarkers {
     }
   }
 
-  private trafficMesh(enemy: boolean): THREE.Mesh {
-    // The airliner or fighter, plus lights that show from far off at night (unlit, so they never dim).
-    const geo = polysToGeometry((enemy ? fighterModel() : trafficModel()).body);
+  private trafficMesh(kind: TrafficKind): THREE.Mesh {
+    // The plane, plus lights that show from far off at night (unlit, so they never dim): an
+    // airliner's are red, green and white; an enemy's are all red.
+    const enemy = kind !== 'airliner';
+    const geo = polysToGeometry(modelFor(kind).body);
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x333333 }));
-    const tip = enemy ? 5.4 : 13.8, nose = enemy ? 7.2 : 13.8;
+    const [tip, nose, size] = ({ airliner: [13.8, 13.8, 0.8], fighter: [5.4, 7.2, 0.8], gunship: [13.3, 9.6, 1.0],
+      interceptor: [6.0, 9.9, 0.8], drone: [3.0, 2.4, 0.35] } as const)[kind];
     for (const [x, color] of [[-tip, 0xff3030], [tip, enemy ? 0xff3030 : 0x30ff60], [0, enemy ? 0xff3030 : 0xffffff]]) {
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), new THREE.MeshBasicMaterial({ color, fog: false }));
+      const light = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), new THREE.MeshBasicMaterial({ color, fog: false }));
       light.position.set(x, x ? 0 : 0.5, x ? 1 : -nose); // local z is mirrored
       mesh.add(light);
     }
@@ -253,7 +256,7 @@ export class LevelMarkers {
     for (const mesh of this.traffic.values()) mesh.visible = false;
     for (const t of traffic) {
       let mesh = this.traffic.get(t.id);
-      if (!mesh) this.traffic.set(t.id, mesh = this.trafficMesh(t.enemy));
+      if (!mesh) this.traffic.set(t.id, mesh = this.trafficMesh(t.kind));
       const [fwd, right, up] = trafficBasis(t);
       setFrame(mesh, t.pos, right, up, fwd);
       mesh.visible = true;
@@ -425,7 +428,7 @@ export class LevelMarkers {
     this.moveShots([...(combat?.bullets ?? []), ...shells], combat?.blasts ?? [], combat?.flashes ?? []);
     this.moveBatteries(combat?.batteries ?? [], combat?.downed ?? new Set());
     this.moveBursts(combat?.bursts ?? []);
-    this.moveMissiles(combat?.missiles ?? [], combat?.smoke ?? []);
+    this.moveMissiles([...(combat?.missiles ?? []), ...(combat?.enemyMissiles ?? [])], combat?.smoke ?? []);
     this.coins.forEach((coin, i) => {
       coin.visible = !taken.has(i);
       coin.rotation.y = time * 3 + i;

@@ -3,7 +3,7 @@
  * and points in game coordinates from the same numbers the collision checks use; sceneview.ts
  * draws them. No DOM or WebGL here.
  */
-import { ENEMY_HIT_RADIUS, playerHitRadius } from './combat';
+import { hitRadius, playerHitRadius } from './combat';
 import { COIN_RADIUS } from './fleet';
 import { STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
 import type { Level } from './levels';
@@ -106,7 +106,7 @@ export function collectHitboxes(input: HitboxInput): { lines: Line[]; dots: Dot[
       box(lines, [t.pos[0] - half[0], t.pos[1] - half[1], t.pos[2] - half[2]],
         [t.pos[0] + half[0], t.pos[1] + half[1], t.pos[2] + half[2]], HITBOX_COLORS.traffic);
     }
-    if (guns && t.enemy) sphere(lines, t.pos, ENEMY_HIT_RADIUS, HITBOX_COLORS.traffic);
+    if (guns && t.enemy) sphere(lines, t.pos, hitRadius(t), HITBOX_COLORS.traffic);
   }
   if (guns) sphere(lines, plane.pos, playerHitRadius(spec.boundingRadius), HITBOX_COLORS.shield);
   for (const c of coins) sphere(lines, c, COIN_RADIUS + spec.boundingRadius / 2, HITBOX_COLORS.coin, 12);

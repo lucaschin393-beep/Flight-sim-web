@@ -153,7 +153,7 @@ export class Game {
     const world = this.levelIndex === null ? 0 : worldOf(this.levelIndex);
     if (world === 0) return new Combat();
     const level = LEVELS[this.levelIndex!];
-    return world === 2 ? new Combat(0.65, batterySites(level, 4), 1.8) : new Combat(0.9, batterySites(level, 2), 2.2);
+    return world === 2 ? new Combat(0.65, batterySites(level, 3), 2.4) : new Combat(0.9, batterySites(level, 2), 2.2);
   }
 
   // -- player commands ----------------------------------------------------
@@ -256,6 +256,7 @@ export class Game {
     return {
       coins: this.hangar.coins,
       guns: worldOf(this.levelIndex) >= 1 ? { hull: this.combat.hull, max: HULL, missiles: this.combat.missilesLeft } : null,
+      incoming: this.status === null ? this.combat.incomingMissile(this.plane.pos) : null,
       // metres to an oncoming plane that is on your line, or null
       warning: this.traffic.map((t) => [t.pos[0] - x, t.pos[1] - y, t.pos[2] - z])
         .filter(([dx, dy, dz]) => dz > 0 && dz < 600 && Math.abs(dx) < 30 && Math.abs(dy) < 20)
@@ -331,7 +332,7 @@ export class Game {
       solid: (p) => world.solidAt(p),
     });
     if (events.fired) sounds.shot();
-    if (events.launched) sounds.missile();
+    if (events.launched || events.enemyLaunched) sounds.missile();
     if (events.flak) sounds.flak();
     if (events.killed) sounds.boom();
     if (events.hit) {

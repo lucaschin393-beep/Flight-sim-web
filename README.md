@@ -97,8 +97,11 @@ hits bring one down), or weave to dodge. Five hits and you are shot down. Your b
 at whatever is under the green crosshair. Every City Run airliner, and every fighter, carries a gun pod under
 each wing; the two guns fire in turn, each round a glowing tracer (yellow-white yours, red the enemy's) with a muzzle
 flash. Four missiles hang under the wings too: press `X` and one drops clear, lights its motor and, if an
-enemy was in the red LOCK diamond, steers after it trailing smoke; one hit brings a fighter down. Anti-aircraft guns stand on the ground
-between the towers (two a level in World 2, four in World 3): they track you and fire flak timed to burst where you
+enemy was in the red LOCK diamond, steers after it trailing smoke; one hit brings a fighter down. World 3 adds three more enemies: armoured gunships (eight bullet hits, and every gun fires at
+once), interceptors that fire homing missiles (a red MISSILE INCOMING warning shows; they turn slowly, so break
+hard when one is close, or shoot it down), and swarms of three weaving drones that each fall to one hit.
+Anti-aircraft guns stand on the ground
+between the towers (two a level in World 2, three in World 3): they track you and fire flak timed to burst where you
 are heading, so turn or climb to spoil their aim, or knock them out (four bullet hits, or one missile). Each level unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 

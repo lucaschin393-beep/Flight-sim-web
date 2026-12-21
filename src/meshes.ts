@@ -466,6 +466,21 @@ export function stuntMesh(): Model {
   return { body, gear };
 }
 
+/** A small enemy drone: a stubby pod, a little swept wing, twin fins and a glowing red eye. */
+export function droneMesh(): Poly[] {
+  const shell: RGB = [58, 60, 66], dark: RGB = [26, 26, 30], red: RGB = [255, 40, 40];
+  const body: Poly[] = [];
+  body.push(...loft([[1.7, 0.05, 0.05, 0.0], [1.3, 0.35, 0.3, 0.0], [-0.6, 0.4, 0.32, 0.05], [-1.4, 0.18, 0.15, 0.1]], 8,
+    (k) => (k === 0 ? red : shell)));
+  const wing: WingSpec = { x0: 0.25, span: 2.3, le: [0.7, -0.9], te: [-1.1, -1.25], y: [0.0, 0.15], thick: [0.12, 0.05] };
+  for (const side of [1, -1]) {
+    body.push(...wingPanel(0.0, 1.0, side, shell, wing));
+    body.push(...finPanel(dark, { x: side * 0.45, y: [0.2, 0.9], le: [-0.7, -1.1], te: [-1.3, -1.35], w: [0.05, 0.03] }));
+  }
+  body.push(...box(0, 0.12, 1.45, 0.3, 0.14, 0.2, red)); // the eye
+  return body;
+}
+
 /** Delta-wing interceptor: a long needle nose, a big triangle wing and one fin. */
 export function interceptorMesh(): Model {
   const steel: RGB = [92, 104, 124], light: RGB = [150, 160, 176], yellow: RGB = [240, 200, 40];
