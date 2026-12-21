@@ -23,7 +23,6 @@ export const BLAST_TIME = 0.7;
 export const FLASH_TIME = 0.06; // s a muzzle flash lasts
 
 export const MISSILES = 4; // per level
-export const MISSILE_DAMAGE = 2; // a missile does as much damage as this many bullets
 const MISSILE_INTERVAL = 0.8; // s between launches while X is held
 const MISSILE_DROP = 0.25; // s a missile falls clear of the wing before its motor lights
 const MISSILE_ACCEL = 220; // m/s² once the motor is lit
@@ -376,8 +375,7 @@ export class Combat {
       m.pos = add(m.pos, scale(m.velocity, dt));
       const hit = targets.find((e) => !this.downed.has(e.id) && segmentDistance(e.pos, prev, m.pos) < MISSILE_HIT_RADIUS);
       if (hit) {
-        this.damageTarget(hit, MISSILE_DAMAGE, events);
-        if (!this.downed.has(hit.id)) this.blasts.push({ pos: m.pos, age: 0 }); // it took the hit and flies on
+        this.damageTarget(hit, Infinity, events); // one missile destroys whatever it hits
         return false;
       }
       if (m.age > MISSILE_LIFE || m.pos[1] <= 0 || scene.solid(m.pos)) {

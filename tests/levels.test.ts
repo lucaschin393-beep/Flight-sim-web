@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
-import { Combat, ENEMY_HULL, FLASH_TIME, HULL, MISSILES, MISSILE_DAMAGE, aimAt, lockOn } from '../src/combat';
+import { Combat, ENEMY_HULL, FLASH_TIME, HULL, MISSILES, aimAt, lockOn } from '../src/combat';
 import { batterySites } from '../src/flak';
 import { TRAFFIC_HALF_SPAN, gunPositions, trafficAt } from '../src/traffic';
 import { Game } from '../src/game';
@@ -377,7 +377,7 @@ describe('city run', { timeout: 60_000 }, () => {
       playerPylons: [[5, 99, 0], [-5, 99, 0]] as const, firing: false } };
   };
 
-  it('locks a missile on to the enemy near the crosshair, and two bring it down', () => {
+  it('locks a missile on to the enemy near the crosshair, and one brings it down', () => {
     // 60 m off the line at 600 m: the guns would miss, but it is inside the lock.
     const { enemy, scene } = missileScene([60, 0, 600]);
     expect(lockOn(scene.sightFrom, scene.sightTo, [enemy])).toBe(enemy);
@@ -386,18 +386,23 @@ describe('city run', { timeout: 60_000 }, () => {
     combat.update(1 / 60, { ...scene, launching: true });
     expect(combat.missiles).toHaveLength(1);
     expect(combat.missiles[0].target).toBe(7);
-    for (let i = 0; i < 300 && combat.missiles.length; i++) combat.update(1 / 60, scene);
-    expect(combat.downed.has(7)).toBe(false); // one missile hits, but does not finish it
-    combat.update(1 / 60, { ...scene, launching: true });
     for (let i = 0; i < 300 && !combat.downed.has(7); i++) combat.update(1 / 60, scene);
-    expect(combat.downed.has(7)).toBe(true); // the second does
+    expect(combat.downed.has(7)).toBe(true); // one missile is enough
     expect(combat.missiles).toEqual([]);
+    expect(combat.missilesLeft).toBe(MISSILES - 1);
   });
 
-  it('counts a missile as two of the three hits a fighter can take', () => {
-    expect(MISSILE_DAMAGE).toBe(2);
-    expect(MISSILE_DAMAGE).toBeLessThan(ENEMY_HULL);
-    expect(2 * MISSILE_DAMAGE).toBeGreaterThanOrEqual(ENEMY_HULL);
+  it('destroys an anti-aircraft gun with one missile', () => {
+    const { scene } = missileScene([300, 0, 600]);
+    const combat = new Combat(0.9, [[0, 2.5, 500]], 1000);
+    const gun = combat.batteries[0];
+    // Looking down at the gun from 100 m up, so it is the one locked on to.
+    const aim = { ...scene, traffic: [], sightTo: gun.pos };
+    combat.update(1 / 60, { ...aim, launching: true });
+    expect(combat.missiles[0].target).toBe(gun.id);
+    for (let i = 0; i < 300 && !combat.downed.has(gun.id); i++) combat.update(1 / 60, aim);
+    expect(combat.downed.has(gun.id)).toBe(true);
+    expect(combat.missilesLeft).toBe(MISSILES - 1);
   });
 
   it('puts anti-aircraft guns on the ground between the towers in Worlds 2 and 3 only', () => {
