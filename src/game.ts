@@ -1,6 +1,6 @@
 /** Game state and the per-frame rules: flying, landing, crashing, wings, maps. No DOM or WebGL here. */
 import { AIRCRAFT } from './aircraft';
-import { AIM_DISTANCE, Combat, WORLD_3_HULL, lockOn } from './combat';
+import { AIM_DISTANCE, Combat, lockOn } from './combat';
 import type { Target } from './combat';
 import { batterySites } from './flak';
 import type { Aircraft } from './aircraft';
@@ -153,7 +153,7 @@ export class Game {
     const world = this.levelIndex === null ? 0 : worldOf(this.levelIndex);
     if (world === 0) return new Combat();
     const level = LEVELS[this.levelIndex!];
-    return world === 2 ? new Combat(0.65, batterySites(level, 3), 2.4, WORLD_3_HULL) : new Combat(0.9, batterySites(level, 2), 2.2);
+    return world === 2 ? new Combat(0.65, batterySites(level, 3), 2.4) : new Combat(0.9, batterySites(level, 2), 2.2);
   }
 
   // -- player commands ----------------------------------------------------

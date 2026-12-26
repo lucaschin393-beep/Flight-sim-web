@@ -7,7 +7,6 @@ import { add, dist, dot, length, normalize, scale, sub } from './vec';
 import type { Vec3 } from './vec';
 
 export const HULL = 5; // hits you can take
-export const WORLD_3_HULL = 9; // World 3 throws far more at you
 export const ENEMY_HULL = 3;
 const GUN_INTERVAL = 0.15; // s between your shots
 const GUN_SPEED = 700; // m/s, on top of the plane's own speed: fast, so there is little need to lead

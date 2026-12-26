@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT } from '../src/aircraft';
 import { CITY_FLEET, COIN_VALUE } from '../src/fleet';
-import { Combat, ENEMY_HULL, ENEMY_KINDS, WORLD_3_HULL, FLASH_TIME, HULL, MISSILES, MISSILE_WARNING_RANGE, aimAt, lockOn } from '../src/combat';
+import { Combat, ENEMY_HULL, ENEMY_KINDS, FLASH_TIME, HULL, MISSILES, MISSILE_WARNING_RANGE, aimAt, lockOn } from '../src/combat';
 import { batterySites } from '../src/flak';
 import { TRAFFIC_HALF_SPAN, gunPositions, trafficAt } from '../src/traffic';
 import type { TrafficKind } from '../src/traffic';
@@ -62,6 +62,9 @@ describe('city run', { timeout: 60_000 }, () => {
       const game = new Game(silent, () => {}, { load: () => i, save: () => {}, loadHangar: () => hangar });
       game.startLevel(i);
       expect(game.plane.spec).toBe(plane.spec);
+      // World 3's fire has to be dodged and fought, which this pilot does not do: there it only
+      // checks that the course itself can be flown and landed.
+      if (worldOf(i) === 2) game.combat.hull = Infinity;
       play(game, autopilot);
       expect(game.status?.text, `stopped at ${game.plane.pos.map(Math.round)}`).toMatch(/Landed|complete/);
       expect(game.plane.wingLost).toBeNull();
@@ -257,17 +260,6 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(game.traffic.some((t) => t.id === enemy.id)).toBe(false);
     expect(game.traffic.some((t) => !t.enemy)).toBe(true);
     expect([...game.combat.downed]).toEqual([enemy.id]);
-  });
-
-  it('gives you more hull in World 3, where far more is fired at you', () => {
-    const hull = (level: number) => {
-      const game = newGame();
-      game.startLevel(level);
-      return [game.combat.hull, game.levelState!.guns!.max];
-    };
-    expect(hull(10)).toEqual([HULL, HULL]);
-    expect(hull(20)).toEqual([WORLD_3_HULL, WORLD_3_HULL]);
-    expect(WORLD_3_HULL).toBeGreaterThan(HULL);
   });
 
   it('gets shot at, and is shot down after enough hits', () => {

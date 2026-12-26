@@ -93,7 +93,7 @@ Skyline and Grand Tour. World 2, **Neon Nights**, is flown after dark with oncom
 **Crimson Dusk**, has twice as many planes, mostly fighters that shoot faster, and far harder turns
 between the gaps. Each world opens when you finish the one before. Press `O` to switch worlds. In Worlds 2 and 3 planes fly toward you through the gaps, keeping to one
 side. Big airliners must be avoided. Black and red fighters shoot at you: hold `F` to shoot back (three
-hits bring one down), or weave to dodge. Five hits and you are shot down (nine in World 3, which throws far more at you). Your bullets fly dead straight, with no homing,
+hits bring one down), or weave to dodge. Five hits and you are shot down. Your bullets fly dead straight, with no homing,
 at whatever is under the green crosshair. Every City Run airliner, and every fighter, carries a gun pod under
 each wing; the two guns fire in turn, each round a glowing tracer (yellow-white yours, red the enemy's) with a muzzle
 flash. Four missiles hang under the wings too: press `X` and one drops clear, lights its motor and, if an
