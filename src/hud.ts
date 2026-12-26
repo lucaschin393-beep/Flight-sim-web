@@ -27,7 +27,7 @@ const HELP = [
   'T   skip / replay the tutorial',
   'V   City Run hangar (buy planes)',
   'O   City Run: switch world',
-  'F (hold)   shoot (Worlds 2 and 3)',
+  'F (hold)   shoot (City Run: coins and enemies)',
   'X   fire a missile (locks on to the enemy in the red diamond)',
 ];
 
@@ -303,7 +303,7 @@ export class Hud {
     c.fillStyle = 'rgba(10,16,28,0.94)';
     c.fillRect(0, 0, this.w, this.h);
     this.text('HANGAR', mid, top, 'big', INK, 'midtop');
-    this.text(`You have ${h.coins} coins. Fly into gold coins to earn more.`, mid, top + 50, 'font', WARN, 'midtop');
+    this.text(`You have ${h.coins} coins. Shoot gold coins in City Run to earn more.`, mid, top + 50, 'font', WARN, 'midtop');
     h.planes.forEach((p, i) => {
       const y = top + 90 + i * step;
       const state = p.selected ? 'FLYING' : p.owned ? 'owned' : `${p.price} coins`;
@@ -320,7 +320,7 @@ export class Hud {
       ['Your body: crash', HITBOX_COLORS.body], ['Your wings: snap off', HITBOX_COLORS.wing],
       ['Your wheels', HITBOX_COLORS.wheels], ['Buildings, hills, trees', HITBOX_COLORS.solid],
       ['Other planes / bullet target', HITBOX_COLORS.traffic], ['Enemy bullets hit you', HITBOX_COLORS.shield],
-      ['Coin pickup', HITBOX_COLORS.coin], ['Runway (City Run)', HITBOX_COLORS.runway],
+      ['Coin (shoot it)', HITBOX_COLORS.coin], ['Runway (City Run)', HITBOX_COLORS.runway],
     ];
     const bottom = this.h - 104;
     rows.forEach(([text, color], i) => this.text(text, this.w - 16, bottom - (rows.length - i) * 19, 'small', rgb(color), 'topright'));

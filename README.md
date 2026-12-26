@@ -38,7 +38,7 @@ Click the page (or press any key) to start: browsers only allow sound after a us
 | `L` | City Run levels on / off |
 | `V` | City Run hangar: buy and pick airliners |
 | `O` | City Run: switch world |
-| `F` (hold) | Shoot (Worlds 2 and 3) |
+| `F` (hold) | Shoot (City Run: gold coins, and in Worlds 2 and 3 the enemy) |
 | `X` | Fire a missile (Worlds 2 and 3; it chases the enemy in the red LOCK diamond) |
 | `Enter` | Next level (after finishing one) |
 | `R` | Restart (after a safe landing: carry on from where you landed) |
@@ -105,8 +105,8 @@ between the towers (two a level in World 2, three in World 3): they track you an
 are heading, so turn or climb to spoil their aim, or knock them out (four bullet hits, or one missile). Each level unlocks when you land the one before it; `N` cycles through the
 unlocked ones, and your progress is saved in the browser. Levels are defined in `src/levels.ts`.
 
-City Run is flown in airliners only. Gold coins hang along each level: fly into one to collect it
-(20 each). They are yours at once, even if you crash later, and come back on every attempt. Press `V`
+City Run is flown in airliners only. Gold coins hang along each level: shoot one (hold `F`, in every
+world) to collect it (20 each). They are yours at once, even if you crash later, and come back on every attempt. Press `V`
 for the hangar and `1`–`7` to buy or pick a plane:
 
 | Plane | Price | Character |

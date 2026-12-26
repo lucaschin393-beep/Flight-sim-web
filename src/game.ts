@@ -4,7 +4,7 @@ import { AIM_DISTANCE, Combat, lockOn } from './combat';
 import type { Target } from './combat';
 import { batterySites } from './flak';
 import type { Aircraft } from './aircraft';
-import { CITY_FLEET, COIN_RADIUS, COIN_VALUE } from './fleet';
+import { CITY_FLEET, COIN_VALUE } from './fleet';
 import { FIRST_PERSON, GameCamera, VIEWS } from './camera';
 import * as cfg from './config';
 import { Explosion, LINGER, Piece, SMOULDER } from './explosion';
@@ -14,7 +14,7 @@ import { MAPS } from './maps';
 import { Plane } from './plane';
 import { Rng } from './rng';
 import type { Sounds } from './sound';
-import { add, clamp, dist, dot, scale, sub } from './vec';
+import { add, clamp, scale, sub } from './vec';
 import type { Vec3 } from './vec';
 import { World } from './world';
 import { TRAFFIC_SPEED, hitsTraffic, trafficAt } from './traffic';
@@ -129,21 +129,21 @@ export class Game {
   }
 
   // -- crosshair ----------------------------------------------------------
-  /** The point straight ahead of the nose that your bullets fly through, when you have guns. */
+  /** The point straight ahead of the nose that your bullets fly through: every City Run level has guns. */
   get aimPoint(): Vec3 | null {
-    if (this.levelIndex === null || worldOf(this.levelIndex) === 0 || this.status !== null) return null;
+    if (this.levelIndex === null || this.status !== null) return null;
     return add(this.plane.pos, scale(this.plane.basis[0], AIM_DISTANCE));
   }
 
   /** Missiles still under your wings: none outside Worlds 2 and 3. */
   get missilesLoaded(): number {
-    return this.aimPoint ? this.combat.missilesLeft : 0;
+    return this.aimPoint && worldOf(this.levelIndex!) > 0 ? this.combat.missilesLeft : 0;
   }
 
   /** The enemy a missile fired now would chase (marked on screen), or null. */
   get missileLock(): Target | null {
     const aim = this.aimPoint;
-    if (!aim || this.combat.missilesLeft === 0) return null;
+    if (!aim || this.missilesLoaded === 0) return null;
     const enemies = this.traffic.filter((t) => t.enemy && !this.combat.downed.has(t.id));
     return lockOn(this.camera.pos, aim, [...enemies, ...this.combat.activeBatteries]);
   }
@@ -210,7 +210,7 @@ export class Game {
     this.world = new CityWorld(LEVELS[this.levelIndex]);
     this.landedAt = null;
     this.restart();
-    const guns = worldOf(index) === 0 ? '' : '  -  F to shoot, X for missiles, and watch out for flak';
+    const guns = worldOf(index) === 0 ? '  -  hold F to shoot the coins' : '  -  F to shoot, X for missiles, and watch out for flak';
     this.notify(`World ${worldOf(index) + 1}, level ${(index % LEVELS_PER_WORLD) + 1}: land at ${LEVELS[index].destination}${guns}`, 4);
   }
 
@@ -272,20 +272,15 @@ export class Game {
     };
   }
 
-  /** Take any coin the plane touched during this frame's movement. It is banked at once. */
-  private collectCoins(prev: Vec3): void {
-    if (!(this.world instanceof CityWorld)) return;
-    const pos = this.plane.pos, reach = COIN_RADIUS + this.plane.spec.boundingRadius / 2;
-    const step = sub(pos, prev), stepSq = dot(step, step);
-    this.world.coins.forEach((coin, i) => {
-      if (this.takenCoins.has(i)) return;
-      const t = stepSq > 0 ? clamp(dot(sub(coin, prev), step) / stepSq, 0, 1) : 0;
-      if (dist(coin, add(prev, scale(step, t))) > reach) return;
+  /** Bank the coins your bullets hit this frame. */
+  private collectCoins(indices: readonly number[]): void {
+    for (const i of indices) {
+      if (this.takenCoins.has(i)) continue;
       this.takenCoins.add(i);
       this.hangar.coins += COIN_VALUE;
-      this.progress.saveHangar?.(this.hangar);
       this.sounds.coin();
-    });
+    }
+    if (indices.length) this.progress.saveHangar?.(this.hangar);
   }
 
   /** Oncoming planes: only in World 2, more of them in later levels. */
@@ -319,19 +314,25 @@ export class Game {
     }
   }
 
-  /** Both sides' guns: only in World 2. */
+  /**
+   * The guns: yours in every City Run level (gold coins are collected by shooting them); missiles
+   * and the enemy's guns only in Worlds 2 and 3.
+   */
   private shoot(dt: number, firing: boolean, launching: boolean): void {
-    if (this.levelIndex === null || worldOf(this.levelIndex) === 0) return;
+    if (this.levelIndex === null) return;
     const { plane, world, sounds, combat } = this;
+    const city = world instanceof CityWorld ? world : null;
+    const coins = city ? city.coins.map((pos, index) => ({ index, pos })).filter((c) => !this.takenCoins.has(c.index)) : [];
     const events = combat.update(dt, {
       playerPos: plane.pos, playerForward: plane.basis[0], playerSpeed: plane.speed,
       playerRadius: plane.spec.boundingRadius, firing, traffic: this.traffic,
       playerGuns: plane.spec.guns.map((g) => plane.localToWorld(g)),
-      playerPylons: plane.spec.pylons.map((g) => plane.localToWorld(g)), launching,
+      playerPylons: plane.spec.pylons.map((g) => plane.localToWorld(g)), launching: launching && worldOf(this.levelIndex) > 0, coins,
       sightFrom: this.camera.pos, sightTo: this.aimPoint ?? undefined,
       solid: (p) => world.solidAt(p),
     });
     if (events.fired) sounds.shot();
+    if (events.coins) this.collectCoins(events.coins);
     if (events.launched || events.enemyLaunched) sounds.missile();
     if (events.flak) sounds.flak();
     if (events.killed) sounds.boom();
@@ -501,7 +502,6 @@ export class Game {
         this.levelTime += dt;
         this.practised.roll ||= Math.abs(plane.roll) > 0.25;
         this.practised.pitch ||= Math.abs(plane.pitch) > 0.08;
-        this.collectCoins(prevPos);
       }
 
       const hits = world.hitIndices(plane, prevPos);

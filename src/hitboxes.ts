@@ -3,8 +3,7 @@
  * and points in game coordinates from the same numbers the collision checks use; sceneview.ts
  * draws them. No DOM or WebGL here.
  */
-import { hitRadius, playerHitRadius } from './combat';
-import { COIN_RADIUS } from './fleet';
+import { COIN_HIT_RADIUS, hitRadius, playerHitRadius } from './combat';
 import { STRIP_HALF_WIDTH, STRIP_LENGTH } from './levels';
 import type { Level } from './levels';
 import type { Plane } from './plane';
@@ -20,7 +19,7 @@ export const HITBOX_COLORS = {
   solid: [255, 240, 60] as RGB, // buildings, mountains, trees
   traffic: [255, 70, 230] as RGB, // other planes; and how close your bullets must pass an enemy
   shield: [120, 255, 255] as RGB, // enemy bullets that pass this close to you hit
-  coin: [90, 255, 120] as RGB, // fly your plane's centre into this to take a coin
+  coin: [90, 255, 120] as RGB, // a bullet passing through this collects the coin
   runway: [255, 255, 255] as RGB, // where a City Run touchdown counts
 };
 
@@ -109,7 +108,7 @@ export function collectHitboxes(input: HitboxInput): { lines: Line[]; dots: Dot[
     if (guns && t.enemy) sphere(lines, t.pos, hitRadius(t), HITBOX_COLORS.traffic);
   }
   if (guns) sphere(lines, plane.pos, playerHitRadius(spec.boundingRadius), HITBOX_COLORS.shield);
-  for (const c of coins) sphere(lines, c, COIN_RADIUS + spec.boundingRadius / 2, HITBOX_COLORS.coin, 12);
+  for (const c of coins) sphere(lines, c, COIN_HIT_RADIUS, HITBOX_COLORS.coin, 12);
   if (level) {
     const { x, z } = level.runway;
     box(lines, [x - STRIP_HALF_WIDTH, 0, z], [x + STRIP_HALF_WIDTH, 2, z + STRIP_LENGTH], HITBOX_COLORS.runway);

@@ -40,6 +40,9 @@ const ENEMY_MISSILE_TURN = 0.6; // rad/s: ...it turns slowly, so a late hard tur
 const ENEMY_MISSILE_LIFE = 6;
 export const MISSILE_WARNING_RANGE = 900; // metres an incoming missile is warned of
 const SHOOT_DOWN_RADIUS = 4; // how close your bullet must pass an enemy missile
+export const COIN_HIT_RADIUS = 6; // how close your bullet must pass a gold coin to collect it
+/** Ids given to coins when the crosshair looks for something to aim at. */
+const COIN_ID = 5000;
 /** How close an enemy bullet must pass the centre of your plane to hit it. */
 export const playerHitRadius = (boundingRadius: number): number => boundingRadius * 0.6 + 1;
 /** How far ahead of the nose the crosshair is drawn: your bullets pass through that point. */
@@ -108,6 +111,12 @@ export interface Shell {
   age: number;
 }
 
+/** A gold coin in the air. */
+export interface Coin {
+  index: number;
+  pos: Vec3;
+}
+
 /** Something that can be shot at: an enemy plane or an anti-aircraft gun. */
 export interface Target {
   id: number;
@@ -117,6 +126,7 @@ export interface Target {
 
 /** How close a bullet must pass a target to hit it. */
 export function hitRadius(t: Target): number {
+  if (t.id >= COIN_ID) return COIN_HIT_RADIUS;
   if (t.id >= BATTERY_ID) return BATTERY_HIT_RADIUS;
   return t.kind && t.kind !== 'airliner' ? ENEMY_KINDS[t.kind].radius : ENEMY_HIT_RADIUS;
 }
@@ -154,6 +164,8 @@ export interface Scene {
   firing: boolean;
   /** The missile key is held. */
   launching?: boolean;
+  /** Gold coins still in the air, by their index in the level: your bullets collect them. */
+  coins?: readonly Coin[];
   /** The eye looking through the crosshair, and the point the crosshair marks (see aimAt). */
   sightFrom?: Vec3;
   sightTo?: Vec3;
@@ -168,6 +180,7 @@ export interface Events {
   killed: boolean;
   launched?: boolean; // a missile left the rail
   enemyLaunched?: boolean; // an interceptor fired one at you
+  coins?: number[]; // indices of the gold coins your bullets hit
   flak?: boolean; // a flak shell burst
 }
 
@@ -279,6 +292,8 @@ export class Combat {
     const events: Events = { fired: false, hit: false, killed: false };
     const enemies = scene.traffic.filter((t) => t.enemy && !this.downed.has(t.id));
     const targets: Target[] = [...enemies, ...this.activeBatteries];
+    let coins = scene.coins ?? [];
+    const coinTargets: Target[] = coins.map((c) => ({ id: COIN_ID + c.index, pos: c.pos }));
     const { playerPos, playerForward } = scene;
 
     this.cooldown -= dt;
@@ -288,7 +303,7 @@ export class Combat {
       const pos = guns.length ? guns[this.nextGun++ % guns.length] : add(playerPos, scale(playerForward, scene.playerRadius));
       const speed = GUN_SPEED + scene.playerSpeed;
       // Straight at what the crosshair is over (no homing: a bullet never changes course).
-      const target = scene.sightFrom && scene.sightTo ? aimAt(scene.sightFrom, scene.sightTo, targets) : null;
+      const target = scene.sightFrom && scene.sightTo ? aimAt(scene.sightFrom, scene.sightTo, [...targets, ...coinTargets]) : null;
       const toward = target ? normalize(sub(target, pos)) : playerForward;
       // Never fire backwards or far off the nose, whatever the camera is doing.
       const aim = dot(toward, playerForward) > 0.9 ? toward : playerForward;
@@ -351,6 +366,13 @@ export class Combat {
         if (target) {
           this.damageTarget(target, 1, events);
           return false;
+        }
+        // A gold coin: collected, and the bullet flies on.
+        const coin = coins.find((c) => segmentDistance(c.pos, prev, b.pos) < COIN_HIT_RADIUS);
+        if (coin) {
+          coins = coins.filter((c) => c !== coin);
+          (events.coins ??= []).push(coin.index);
+          this.flashes.push({ pos: coin.pos, velocity: [0, 0, 0], mine: true, age: 0 });
         }
         // Your bullets can shoot an incoming missile down.
         const missile = this.enemyMissiles.find((m) => segmentDistance(m.pos, prev, b.pos) < SHOOT_DOWN_RADIUS);

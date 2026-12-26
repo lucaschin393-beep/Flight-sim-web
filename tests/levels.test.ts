@@ -599,10 +599,11 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(guns.hull).toBe(HULL);
   });
 
-  it('shows a crosshair where the guns point, only in Worlds 2 and 3', () => {
+  it('shows a crosshair where the guns point in every City Run level, but not in free flight', () => {
     const game = newGame();
-    game.startLevel(0);
     expect(game.aimPoint).toBeNull();
+    game.startLevel(0);
+    expect(game.aimPoint).not.toBeNull();
     game.startLevel(10);
     const aim = game.aimPoint!, [x, y, z] = game.plane.pos;
     expect(aim[0]).toBeCloseTo(x);
@@ -610,11 +611,15 @@ describe('city run', { timeout: 60_000 }, () => {
     expect(aim[2] - z).toBeCloseTo(400);
   });
 
-  it('has no shooting in World 1', () => {
+  it('has guns for the coins in World 1, but no missiles, enemies or hull', () => {
     const game = newGame();
     game.startLevel(0);
-    play(game, () => ({ ...idle, fire: true }), 1);
-    expect(game.combat.bullets).toEqual([]);
+    play(game, () => ({ ...idle, fire: true, missile: true }), 1);
+    expect(game.combat.bullets.some((b) => b.mine)).toBe(true);
+    expect(game.combat.missiles).toEqual([]);
+    expect(game.missilesLoaded).toBe(0);
+    expect(game.missileLock).toBeNull();
+    expect(game.combat.bullets.some((b) => !b.mine)).toBe(false);
     expect(game.levelState!.guns).toBeNull();
   });
 
@@ -633,14 +638,21 @@ describe('city run', { timeout: 60_000 }, () => {
     }
   });
 
-  it('collects a coin by touching it, once', () => {
+  it('collects a coin by shooting it, not by flying into it', () => {
     const game = newGame();
     game.startLevel(0);
     const [x, y, z] = levelCoins(LEVELS[0])[0];
     game.plane.pos = [x, y, z - 2];
     game.update(1 / 60, idle);
     game.update(1 / 60, idle);
-    expect(game.takenCoins.size).toBe(1);
+    expect(game.takenCoins.size).toBe(0); // flew right through it
+    // Lined up 150 m short of it, guns blazing.
+    game.restart();
+    game.plane.pos = [x, y, z - 150];
+    play(game, () => ({ ...idle, fire: true }), 0.5);
+    expect([...game.takenCoins]).toEqual([0]);
     expect(game.levelState!.coins).toBe(COIN_VALUE);
+    play(game, () => ({ ...idle, fire: true }), 0.5);
+    expect(game.levelState!.coins).toBe(COIN_VALUE); // only once
   });
 });
